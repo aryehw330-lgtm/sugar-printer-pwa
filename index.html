@@ -26,6 +26,8 @@
 
 <div class="card">
   <b>1. Connect</b><br>
+  <input id="svcUuid" placeholder="Printer service UUID (from nRF Connect), optional">
+  <small>Browsers can only open Bluetooth services they're told about. Install the free "nRF Connect" app on the tablet, scan, tap the printer, and copy the long UUID of its main service.</small><br>
   <button id="btnBle">Bluetooth</button>
   <button id="btnSerial">USB cable</button>
   <button id="btnDisc" disabled>Disconnect</button>
@@ -46,7 +48,7 @@
   <b>3. Send to printer</b>
   <input id="payload" placeholder="Hex bytes like 1B 40 0A, or text">
   <div class="row">
-    <select id="mode"><option value="hex">Hex</option><option value="text">Text</option></select>
+    <select id="mode"><option value="gcode">Panda G-code</option><option value="hex">Hex</option><option value="text">Text</option></select>
     <select id="eol"><option value="">No line ending</option><option value="\n">Add \n</option><option value="\r\n">Add \r\n</option></select>
   </div>
   <button id="btnSend" disabled>Send</button>
@@ -80,7 +82,9 @@ function connected(on) { $('btnDisc').disabled = !on; $('btnSend').disabled = !o
 $('btnBle').onclick = async () => {
   if (!navigator.bluetooth) return log('This browser has no Web Bluetooth. Use Chrome on Android/Mac/Windows.');
   try {
-    dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: GUESS });
+    const extra = $('svcUuid').value.trim().toLowerCase();
+    try { localStorage.setItem('svcUuid', extra); } catch (e) {}
+    dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: extra ? [...GUESS, extra] : GUESS });
     dev.addEventListener('gattserverdisconnected', () => { setStatus('Disconnected'); connected(false); log('Bluetooth disconnected'); });
     log('Connecting to ' + (dev.name || dev.id) + '…');
     server = await dev.gatt.connect();
@@ -135,7 +139,10 @@ $('btnSend').onclick = async () => {
   try {
     let bytes;
     const raw = $('payload').value;
-    if ($('mode').value === 'hex') {
+    if ($('mode').value === 'gcode') {
+      // Panda's own message format, e.g. M105 asks the printer for its temperature
+      bytes = new TextEncoder().encode(JSON.stringify({ sn: 'ALL', cmd: 'Gcode', gcode: [raw.trim()] }));
+    } else if ($('mode').value === 'hex') {
       const clean = raw.replace(/0x/gi,'').replace(/[^0-9a-f]/gi,'');
       if (clean.length % 2) return log('Hex needs pairs of digits.');
       bytes = Uint8Array.from(clean.match(/../g) || [], h => parseInt(h,16));
@@ -155,6 +162,7 @@ $('btnSend').onclick = async () => {
 $('btnClear').onclick = () => logEl.textContent = '';
 $('btnCopy').onclick = () => navigator.clipboard.writeText(logEl.textContent).then(() => log('Log copied'));
 
+try { $('svcUuid').value = localStorage.getItem('svcUuid') || ''; } catch (e) {}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
