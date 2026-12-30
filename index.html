@@ -44,6 +44,14 @@
 </div>
 
 <div class="card">
+  <b>Printer mode</b><br>
+  <button id="btnOffline" class="needsConn" disabled>Go offline</button>
+  <button id="btnOnline" class="needsConn" disabled>Go online</button>
+  <button id="btnStatus" class="needsConn" disabled>Check mode</button><br>
+  <button id="btnHome" class="needsConn" disabled>Home print head (it moves!)</button>
+</div>
+
+<div class="card">
   <b>Temperature</b> <small>(untested on the printer)</small>
   <input id="temp" type="number" inputmode="numeric" min="0" max="180" placeholder="°C, use the number on your sugar bag (max 180)">
   <button id="btnHeat" class="needsConn" disabled>Set temperature</button>
@@ -175,6 +183,18 @@ function sendBytes(bytes, c) {
   return job;
 }
 const gcode = async line => { try { await sendBytes(gcodeBytes(line), writeChar); } catch (e) { log('Send: ' + e.message); } };
+
+const setOffline = async on => { try { await sendBytes(new TextEncoder().encode(JSON.stringify({ cmd: 'isOffline', mode: on })), writeChar); } catch (e) { log('Send: ' + e.message); } };
+$('btnOffline').onclick = () => setOffline(true);
+$('btnOnline').onclick = () => setOffline(false);
+$('btnStatus').onclick = async () => { // the printer also lists nearby Wi-Fi names, so show only the mode
+  try {
+    const text = new TextDecoder().decode(await writeChar.readValue());
+    const m = text.match(/"isOfflineMode":(true|false)/);
+    log(m ? 'Printer is ' + (m[1] === 'true' ? 'OFFLINE' : 'ONLINE') + ' mode' : 'Reply: ' + text);
+  } catch (e) { log('Check: ' + e.message); }
+};
+$('btnHome').onclick = () => gcode('G28 X0 Y0');
 
 $('btnHeat').onclick = () => {
   const t = Number($('temp').value);
