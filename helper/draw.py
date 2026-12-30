@@ -6,7 +6,7 @@ import math
 
 from shapely.geometry import LineString
 
-MAX_X, MAX_Y = 120, 170  # the printable area in the manual
+MAX_X, MAX_Y = 120, 95   # 95 is as far as the Panda app ever sends the plate; further can hit the end
 TRAVEL = 3000            # mm per minute between lines
 RETRACT = 1.0            # pull the sugar back this much between lines, to stop drips
 CHUNK = 12               # moves per message
