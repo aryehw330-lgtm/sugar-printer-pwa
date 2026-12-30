@@ -65,7 +65,7 @@
     <select id="kind"><option value="design">Ready designs</option><option value="text">A name</option><option value="draw">Draw with my finger</option></select>
     <select id="design"></select>
     <input id="words" maxlength="8" placeholder="Name, up to 8 letters" autocapitalize="characters" hidden>
-    <select id="size"><option value="40">Small (4 cm)</option><option value="60" selected>Medium (6 cm)</option><option value="80">Large (8 cm)</option></select>
+    <select id="size"><option value="40">Small (4 cm)</option><option value="60" selected>Medium (6 cm)</option><option value="80">Large (8 cm)</option><option value="100">Extra large (10 cm)</option></select>
     <canvas id="preview" width="500" height="650" style="width:100%;display:block;margin:8px 0;border:1px solid var(--line);border-radius:10px;touch-action:none"></canvas>
     <small id="hint">The dashed line is the skewer. Your lines must cross it.</small>
     <div class="two" id="drawTools" hidden><button id="btnUndo">Undo line</button><button id="btnErase">Erase all</button></div>
@@ -75,7 +75,7 @@
     </div>
     <div class="two">
       <label><small>Middle, left–right (mm)</small><input id="cx" type="number" value="100"></label>
-      <label><small>Middle, forward from home (mm)</small><input id="cy" type="number" value="48"></label>
+      <label><small>Middle, forward from home (mm)</small><input id="cy" type="number" value="58"></label>
     </div>
     <div class="two"><button class="act" id="btnDry">Dry run (no sugar)</button><button class="act" id="btnDraw">Draw with sugar</button></div>
     <div class="two"><button class="act" data-a="load">Plate out for skewer</button><button class="act" data-a="stop" style="background:#8a1c1c">Stop</button></div>
