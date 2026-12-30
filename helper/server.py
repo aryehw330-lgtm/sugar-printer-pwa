@@ -12,6 +12,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import designs
+import gcodefile
 import draw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -123,7 +124,7 @@ def is_sample(design):
 
 
 def print_messages(body, status):
-    if status.get("isHaveBed") != "1":  # the Panda app only sends a print once the skewer is in
+    if status.get("isHaveBed") != "1" and body.get("skipStickCheck") is not True:  # as the Panda app does
         raise ValueError("Put the skewer in first")
     if status.get("printMode", "0") != "0":
         raise ValueError("The printer is already printing")
@@ -134,13 +135,11 @@ def print_messages(body, status):
         with open(SAMPLE, "rb") as f:
             data = f.read()
     else:
-        polygons = designs.shape(body.get("design") or {}, body.get("size"))
-        if len(polygons) != 1:
+        design = body.get("design") or {}
+        if len(designs.shape(design, body.get("size"))) != 1:
             raise ValueError("Some lines don't touch: the sugar would fall apart")
-        if not polygons[0].bounds[0] < 0 < polygons[0].bounds[2]:
-            raise ValueError("The design doesn't cross the skewer (dashed line)")
-        data = designs.stl(polygons)
-    name = secrets.token_hex(8) + ".gcode"  # Panda's name for it; the content is a 3D model
+        data = gcodefile.build(designs.placed(design, body.get("size")))
+    name = secrets.token_hex(8) + ".gcode"  # Panda's name for it
     files[name] = data
     url = f"http://{my_address()}:{WEB_PORT}/static/{name}"
     return [{"sn": "ALL", "cmd": "CheckPrint"}, {"sn": "ALL", "cmd": "StartPrint", "url": url, "md5sum": "panda3d"}]

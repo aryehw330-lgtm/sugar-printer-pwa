@@ -65,20 +65,11 @@
     <select id="kind"><option value="design">Ready designs</option><option value="text">A name</option><option value="draw">Draw with my finger</option></select>
     <select id="design"></select>
     <input id="words" maxlength="8" placeholder="Name, up to 8 letters" autocapitalize="characters" hidden>
-    <select id="size"><option value="40">Small (4 cm)</option><option value="60" selected>Medium (6 cm)</option><option value="80">Large (8 cm)</option><option value="100">Extra large (10 cm)</option></select>
+    <select id="size"><option value="40">Small (4 cm)</option><option value="60">Medium (6 cm)</option><option value="80" selected>Large (8 cm)</option><option value="100">Extra large (10 cm)</option></select>
     <canvas id="preview" width="500" height="650" style="width:100%;display:block;margin:8px 0;border:1px solid var(--line);border-radius:10px;touch-action:none"></canvas>
-    <small id="hint">The dashed line is the skewer. Your lines must cross it.</small>
+    <small id="hint">Put the skewer in, then tap Print. Heat to 105°.</small>
     <div class="two" id="drawTools" hidden><button id="btnUndo">Undo line</button><button id="btnErase">Erase all</button></div>
-    <div class="two">
-      <label><small>Sugar amount</small><select id="flow"><option value="0.01">Very little</option><option value="0.02">Little</option><option value="0.04">More</option><option value="0.08">Lots</option><option value="0.1">Heavy</option><option value="0.15" selected>Heavy, faster</option><option value="0.2">Extra heavy</option></select></label>
-      <label><small>Speed</small><select id="speed"><option value="300">Slow</option><option value="600">Medium</option><option value="750" selected>Steady</option><option value="900">Quick</option><option value="1200">Fast</option></select></label>
-      <label><small>Layers</small><select id="layers"><option value="1">One</option><option value="2" selected>Two</option></select></label>
-    </div>
-    <div class="two">
-      <label><small>Middle, left–right (mm)</small><input id="cx" type="number" value="112"></label>
-      <label><small>Middle, forward from home (mm)</small><input id="cy" type="number" value="78"></label>
-    </div>
-    <div class="two"><button class="act" id="btnDry">Dry run (no sugar)</button><button class="act" id="btnDraw">Draw with sugar</button></div>
+    <button class="act" id="btnDraw" style="width:100%">Print</button>
     <div class="two"><button class="act" data-a="load">Plate out for skewer</button><button class="act" data-a="stop" style="background:#8a1c1c">Stop</button></div>
   </div>
 
@@ -219,16 +210,16 @@ async function loadDesigns() {
   $('design').replaceChildren(...names.filter(n => n !== 'Panda test').map(n => new Option(n, n)));
   preview();
 }
-async function startDrawing(sugar) {
-  if (!confirm(sugar ? 'Draw with hot sugar? Hands clear.' : 'Dry run: the head moves without sugar. Hands clear.')) return;
+async function startPrint(anyway) {
   try {
-    const r = await api('/draw', { method: 'POST', body: JSON.stringify({ sn: $('printer').value, design: spec(), size: Number($('size').value),
-      sugar, flow: Number($('flow').value), speed: Number($('speed').value), layers: Number($('layers').value), x: Number($('cx').value), y: Number($('cy').value) }) });
-    $('msg').textContent = 'Drawing, about ' + r.seconds + ' seconds';
-  } catch (e) { alert(e.message); }
+    await api('/print', { method: 'POST', body: JSON.stringify({ sn: $('printer').value, design: spec(), size: Number($('size').value), skipStickCheck: anyway }) });
+    $('msg').textContent = 'Sent. The printer is drawing.';
+  } catch (e) {
+    if (e.message === 'Put the skewer in first' && confirm('The printer does not feel the skewer. Is it in? Print anyway?')) return startPrint(true);
+    alert(e.message);
+  }
 }
-$('btnDry').onclick = () => startDrawing(false);
-$('btnDraw').onclick = () => startDrawing(true);
+$('btnDraw').onclick = () => { if (confirm('Print with hot sugar? Hands clear.')) startPrint(false); };
 setInterval(() => loadDesigns().catch(() => {}), 1000);
 
 refresh();
