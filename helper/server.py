@@ -100,12 +100,10 @@ def gcode_for(action, value):
         return ["G92 E0", "G1 F250 E1"]
     if action == "retract":
         return ["G92 E0", "G1 F250 E-1"]
-    moves = {"left": "X-{} Y0 Z0", "right": "X{} Y0 Z0", "up": "X0 Y-{} Z0", "down": "X0 Y{} Z0",
-             "z_up": "X0 Y0 Z{}", "z_down": "X0 Y0 Z-{}"}
+    moves = {"left": "X-{} Y0 Z0", "right": "X{} Y0 Z0", "up": "X0 Y-{} Z0", "down": "X0 Y{} Z0"}
     if action in moves:
-        step = 5 if value == 5 and action != "z_down" else 1  # never drive the nozzle down 5 mm
-        speed = 250 if action.startswith("z_") else 750
-        return ["G91", f"G0 F{speed} " + moves[action].format(step), "G90"]
+        step = 5 if value == 5 else 1
+        return ["G91", "G0 F750 " + moves[action].format(step), "G90"]
     raise ValueError("Unknown action")
 
 
