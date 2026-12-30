@@ -59,6 +59,13 @@
   </div>
 
   <div class="card">
+    <b>Designs</b> <small>(trace only, no sugar)</small>
+    <select id="design"></select>
+    <canvas id="preview" width="300" height="300" style="width:60%;display:block;margin:8px auto"></canvas>
+    <div class="two"><button class="act" id="btnTrace">Trace it (it moves!)</button></div>
+  </div>
+
+  <div class="card">
     <b>Sugar</b> <small>(heat first)</small>
     <div class="two"><button class="act" data-a="extrude">Push out</button><button class="act" data-a="retract">Pull back</button></div>
   </div>
@@ -138,6 +145,19 @@ document.querySelectorAll('[data-a]').forEach(b => {
 document.addEventListener('contextmenu', e => { if (e.target.closest('button')) e.preventDefault(); });
 document.addEventListener('visibilitychange', release);
 window.addEventListener('blur', release);
+let shapes = {};
+function preview() {
+  const c = $('preview').getContext('2d');
+  c.clearRect(0, 0, 300, 300);
+  c.strokeStyle = '#d6336c'; c.lineWidth = 6; c.lineJoin = c.lineCap = 'round';
+  c.beginPath();
+  (shapes[$('design').value] || []).forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo']((x - 35) * 6, (y - 35) * 6));
+  c.stroke();
+}
+api('/designs').then(d => { shapes = d; $('design').replaceChildren(...Object.keys(d).map(n => new Option(n, n))); preview(); });
+$('design').onchange = preview;
+$('btnTrace').onclick = () => { if (confirm('The head will go home, then draw the shape. Hands clear?')) act('trace', $('design').value); };
+
 refresh();
 setInterval(refresh, 2000);
 </script>

@@ -4,6 +4,7 @@ Run it (or double-click "Start Sugar Printer.command"), then open the address it
 that is on the same Wi-Fi. Set DRY_RUN=1 to print the printer messages instead of sending them.
 """
 import json
+import math
 import os
 import secrets
 import socket
@@ -86,10 +87,36 @@ def listen():
             time.sleep(0.2)
 
 
+def designs():
+    """One-line shapes, about 40 mm wide, as (x, y) points in mm around X60 Y60. Y grows downward."""
+    def around(count, point):
+        return [tuple(round(60 + v, 1) for v in point(i / count)) for i in range(count + 1)]
+    def heart(t):
+        a = 2 * math.pi * t
+        x = 16 * math.sin(a) ** 3
+        y = 13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a)
+        return x * 1.25, -y * 1.25
+    def star(t):
+        corners = [(math.sin(k * 0.8 * math.pi) * 20, -math.cos(k * 0.8 * math.pi) * 20) for k in range(6)]
+        return corners[round(t * 5)]
+    def circle(t):
+        return 20 * math.sin(2 * math.pi * t), -20 * math.cos(2 * math.pi * t)
+    def spiral(t):
+        return (3 + 17 * t) * math.cos(5 * math.pi * t), (3 + 17 * t) * math.sin(5 * math.pi * t)
+    return {"heart": around(36, heart), "star": around(5, star), "circle": around(30, circle),
+            "spiral": around(40, spiral)}
+
+
 def gcode_for(action, value):
     """The only things a phone may ask for. Commands copied from the Panda app."""
     if action == "home":
         return ["G28 X0 Y0"]
+    if action == "trace":  # movement only, never any sugar
+        points = designs().get(value)
+        if not points:
+            raise ValueError("Unknown design")
+        first, rest = points[0], points[1:]
+        return ["G28 X0 Y0", "G90", f"G0 F750 X{first[0]} Y{first[1]}"] + [f"G0 F750 X{x} Y{y}" for x, y in rest]
     if action == "heat":
         if type(value) is not int or not 1 <= value <= MAX_TEMP:
             raise ValueError(f"Temperature must be a whole number from 1 to {MAX_TEMP}")
@@ -131,6 +158,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/":
             with open(os.path.join(HERE, "page.html"), "rb") as f:
                 return self.reply(200, f.read(), "text/html; charset=utf-8")
+        if self.path == "/designs":
+            return self.reply(200, designs())
         if self.path == "/status":
             if not self.allowed():
                 return
