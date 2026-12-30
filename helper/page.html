@@ -40,6 +40,7 @@
     <select id="printer"></select>
     <div class="big"><span id="cur">–</span>°C</div>
     <small>target <span id="tar">–</span>°C · <span id="online">searching…</span></small>
+    <div id="sensors"></div>
   </div>
   <div id="msg"></div>
 
@@ -110,6 +111,7 @@ function show() {
   const p = printers.find(p => p.sn === $('printer').value);
   $('cur').textContent = p?.curTemp ?? '–';
   $('tar').textContent = p?.tarTemp ?? '–';
+  $('sensors').textContent = p?.online ? (p.isHaveBed === '1' ? '✅ Skewer in' : '⬜ No skewer') + '   ' + (p.isHaveMaterial === '1' ? '✅ Sugar' : '⬜ Sugar not detected') : '';
   $('online').textContent = !p ? 'searching for the printer…' : p.online ? 'connected' : 'not answering';
   document.querySelectorAll('.act').forEach(b => b.disabled = !p?.online);
 }
