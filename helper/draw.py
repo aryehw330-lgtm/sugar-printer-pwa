@@ -8,6 +8,7 @@ from shapely.geometry import LineString
 
 MAX_X, MAX_Y = 170, 50   # MAX_Y is how far the plate may come forward from home: short until measured
 TRAVEL = 3000            # mm per minute between lines
+PRIME = 3.0              # extra sugar pushed out before the first line, so it does not start dry
 RETRACT = 1.0            # pull the sugar back this much between lines, to stop drips
 CHUNK = 12               # moves per message
 
@@ -52,9 +53,12 @@ def plan(strokes, sugar, flow, speed, centre_x, centre_y):
     def feed(amount):
         moves.append((f"G1 F250 E{amount:.3f}", abs(amount) / 250 * 60))
 
-    for points in in_order(paths):
+    for number, points in enumerate(in_order(paths)):
         go(points[0], "G0", TRAVEL)
         if sugar:
+            if number == 0:
+                feed(PRIME)
+                moves.append(("G4 P1500", 1.5))  # give it time to reach the plate
             feed(RETRACT)  # primes the first line, and gives back what was pulled after the last one
         for point in points[1:]:
             if sugar:
