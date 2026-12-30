@@ -35,76 +35,101 @@ def star(r, cx=0.0, cy=0.0):
 
 
 # Built-in designs. Each is a list of strokes that all touch, so the sugar lifts as one piece.
+def smooth(points, n=10):
+    """A flowing curve through the given points (Catmull-Rom)."""
+    p = [points[0], *points, points[-1]]
+    out = [points[0]]
+    for a, b, c, d in zip(p, p[1:], p[2:], p[3:]):
+        for i in range(1, n + 1):
+            t = i / n
+            out.append(tuple(0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t
+                                    + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3) for k in (0, 1)))
+    return out
+
+
+def _flip(points):
+    """The same curve on the other side of the stick."""
+    return [(-x, y) for x, y in points]
+
+
 def _butterfly():
-    wing = [(0, 8), (14, 30), (32, 34), (38, 22), (30, 8), (0, 2), (26, -4), (32, -18), (22, -30), (8, -24), (0, -8)]
-    return [wing, [(-x, y) for x, y in wing], [(0, -22), (0, 14)], [(0, 14), (-8, 28), (-13, 27)],
-            [(0, 14), (8, 28), (13, 27)]]
+    right = smooth([(0, 4), (8, 17), (20, 25), (30, 19), (26, 8), (14, 3), (0, 0),
+                    (15, -3), (23, -13), (18, -23), (8, -20), (2, -10), (0, -5)])
+    feeler = smooth([(0, 14), (4, 21), (10, 25), (13, 22), (9, 19), (4, 19), (0, 14)])
+    return [right + _flip(right)[::-1][1:] + smooth([(0, -5), (0, 4), (0, 14)])[1:]
+            + feeler[1:] + _flip(feeler)[1:]]
 
 
 def _fish():
-    body = curve(60, lambda t: (-4 + 28 * math.cos(2 * math.pi * t), 16 * math.sin(2 * math.pi * t)))
-    tail = [(22, 2), (40, 16), (36, 0), (40, -16), (22, -2)]
-    gill = curve(20, lambda t: (-14 + 7 * math.cos(t), 14 * math.sin(t)), -1.45, 1.45)
-    return [body, tail, gill, circle(-22, 5, 3), [(-22, 8), (-22, 13)]]
+    eye = smooth([(-28, 0), (-21, 7), (-15, 3), (-20, -1), (-28, 0)])
+    body = smooth([(-28, 0), (-19, -11), (0, -16), (15, -8), (22, -3), (32, -15), (29, 0), (32, 15),
+                   (22, 3), (15, 8), (0, 16), (-19, 11), (-28, 0)])
+    return [eye + body[1:]]
 
 
 def _flower():
-    petals = curve(180, lambda t: ((24 + 8 * abs(math.sin(6 * math.pi * t))) * math.cos(2 * math.pi * t),
-                                   (24 + 8 * abs(math.sin(6 * math.pi * t))) * math.sin(2 * math.pi * t)))
-    spokes = [[(11 * math.cos(a), 11 * math.sin(a)), (24 * math.cos(a), 24 * math.sin(a))]
-              for a in (k * math.pi / 3 for k in range(6))]
-    return [petals, circle(0, 0, 11)] + spokes
+    def petals(a):
+        r = 19 + 11 * abs(math.sin(3 * a)) ** 0.6
+        return r * math.sin(a), r * math.cos(a)
+    outline = curve(180, petals, 0, 2 * math.pi)
+    middle = circle(0, 0, 9, count=36)
+    start = outline[0]
+    turn = min(range(len(middle)), key=lambda i: math.dist(middle[i], (0, 9)))
+    ring = middle[turn:-1] + middle[:turn + 1]
+    return [outline + [(0, 9)] + ring[1:]]
 
 
 def _crown():
-    return [[(-32, -18), (-36, 18), (-18, 0), (0, 26), (18, 0), (36, 18), (32, -18), (-32, -18)],
-            [(-33, -8), (33, -8)], circle(-36, 22, 4), circle(0, 30, 4), circle(36, 22, 4), [(0, -18), (0, 0)]]
+    return [[(0, -16), (-24, -16), (-30, 14), (-14, 0), (0, 20), (14, 0), (30, 14), (24, -16), (0, -16)]]
 
 
 def _star_ring():
-    return [star(30), circle(0, 0, 30)]
+    ring = curve(96, lambda a: (30 * math.sin(a), 30 * math.cos(a)), 0, 2 * math.pi)
+    points = [((30 if i % 2 == 0 else 13) * math.sin(math.pi * i / 5),
+               (30 if i % 2 == 0 else 13) * math.cos(math.pi * i / 5)) for i in range(11)]
+    return [ring + points[1:]]
 
 
 def _double_heart():
-    return [heart(2.0), heart(1.05), [(0, -34), (0, -17)], [(0, 10), (0, 5)]]
+    outer = heart(2.0)
+    inner = heart(1.1)
+    return [outer + inner]
 
 
 def _cat():
-    head = [(-24, 14), (-28, 34), (-10, 24), (10, 24), (28, 34), (24, 14), (30, -4), (20, -22), (0, -28),
-            (-20, -22), (-30, -4), (-24, 14)]
-    whiskers = [[(-29, -4), (-8, -9), (-27, -14)], [(29, -4), (8, -9), (27, -14)]]
-    return [head, circle(-11, 6, 5), circle(11, 6, 5), [(-11, 11), (-10, 24)], [(11, 11), (10, 24)],
-            [(-8, -9), (0, -5), (8, -9)], [(0, -5), (-11, 1)], [(0, -5), (11, 1)], [(0, -28), (0, -5)]] + whiskers
+    right = smooth([(0, 18), (9, 18), (20, 29)]) + smooth([(20, 29), (25, 14), (28, -2), (22, -17), (0, -25)])[1:]
+    head = right + _flip(right)[::-1][1:]
+    eye = smooth([(0, 7), (6, 12), (14, 10), (13, 4), (6, 3), (0, 7)])
+    mouth = smooth([(0, -8), (4, -14), (10, -14), (13, -9)])
+    return [head + smooth([(0, 18), (0, 7)])[1:] + eye[1:] + _flip(eye)[1:] + [(0, -8)] + mouth[1:]
+            + mouth[::-1][1:] + _flip(mouth)[1:] + _flip(mouth)[::-1][1:] + [(0, -25)]]
 
 
 def _spiral():
-    return [curve(200, lambda t: ((3 + 29 * t) * math.cos(7 * math.pi * t), (3 + 29 * t) * math.sin(7 * math.pi * t))),
-            [(0, -36), (0, -3)]]
+    return [curve(300, lambda t: ((3 + 27 * t) * math.sin(6 * math.pi * t), (3 + 27 * t) * math.cos(6 * math.pi * t)))]
 
 
 def _snowflake():
-    strokes = []
+    """Six rounded arms round a small ring, in one go."""
+    def at(angle, r):
+        return r * math.sin(math.radians(angle)), r * math.cos(math.radians(angle))
+    out = [at(0, 9)]
     for k in range(6):
-        a = k * math.pi / 3 + math.pi / 2
-        def at(r, turn=0.0, extra=0.0):
-            return (r * math.cos(a) + extra * math.cos(a + turn), r * math.sin(a) + extra * math.sin(a + turn))
-        strokes += [[(0, 0), at(34)], [at(20), at(20, 0.8, 11)], [at(20), at(20, -0.8, 11)]]
-    return strokes
+        a = 60 * k
+        arm = smooth([at(a, 9), at(a - 13, 20), at(a - 9, 29), at(a, 31), at(a + 9, 29), at(a + 13, 20), at(a, 9)])
+        out += arm[1:] + [at(a + s, 9) for s in range(6, 61, 6)]
+    return [out]
 
 
 def _face():
-    """A smiling face. Every feature touches another, so it lifts off in one piece."""
-    def oval(cx, cy, rx, ry, start=0, end=360, n=72):
-        return [(cx + rx * math.cos(math.radians(start + (end - start) * i / n)),
-                 cy + ry * math.sin(math.radians(start + (end - start) * i / n))) for i in range(n + 1)]
-    head = oval(0, 0, 28, 34, 90, 450)
-    brows = [(-27.6, 6), (-21, 12), (-11, 15), (0, 11), (11, 15), (21, 12), (27.6, 6)]
-    eyes = [oval(x, 10, 5, 5, 90, 450, 24) for x in (-11, 11)]
-    nose = [(0, 11), (0, -6), (4, -8), (0, -10), (0, -14)]
-    mouth = [(-14, -14), (14, -14)] + oval(0, -14, 14, 10, 0, -180, 24)[1:]
-    fringe = [(-24.5, 16.5), (-10, 21), (2, 25), (10, 31.8), (16, 23), (26, 12.6)]
-    ears = [oval(27.7, -2, 6, 8, 95, -95, 16), oval(-27.7, -2, 6, 8, 85, 275, 16)]
-    return [head, brows, *eyes, nose, mouth, fringe, *ears]
+    """A smiling face drawn like the heart: one flowing line, with the middle running down the stick."""
+    head = [(30 * math.sin(math.radians(a)), -34 * math.cos(math.radians(a))) for a in range(0, 361, 4)]
+    mouth = smooth([(0, -23), (-10, -20), (-16, -11), (-8, -11), (0, -12), (8, -11), (16, -11), (10, -20), (0, -23)])
+    nose = smooth([(0, -12), (0, -6), (3.5, -2), (0, 1), (0, 8), (0, 14)])
+    left = smooth([(0, 14), (-7, 20), (-15, 19), (-18, 12), (-14, 6), (-7, 6), (0, 14)])
+    right = [(-x, y) for x, y in left]
+    top = smooth([(0, 14), (0, 24), (0, 34)])
+    return [head + [(0, -28)] + mouth + nose[1:] + left[1:] + right[1:] + top[1:]]
 
 
 BUILT_IN = {"Face": _face, "Test line": lambda: [[(-30, 0), (30, 0)]], "Full line": lambda: [[(-75, 0), (75, 0)]], "Heart":lambda: [heart(2.0)], "Double heart": _double_heart, "Star ring": _star_ring,
