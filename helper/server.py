@@ -113,7 +113,7 @@ def gcode_for(action, value):
 
 
 def print_messages(body, status):
-    if status.get("isHaveMaterial") != "1":
+    if status.get("isHaveMaterial") != "1" and body.get("force") is not True:
         raise ValueError("The printer says there is no sugar loaded")
     if status.get("isHaveBed") != "1":
         raise ValueError("Put the skewer in the slot first")

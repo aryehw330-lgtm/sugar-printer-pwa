@@ -209,9 +209,10 @@ async function loadDesigns() {
   preview();
 }
 $('btnPrint').onclick = async () => {
-  if (!confirm('Start printing? Sugar is hot: hands clear.')) return;
+  const empty = printers.find(p => p.sn === $('printer').value)?.isHaveMaterial !== '1';
+  if (!confirm(empty ? 'The printer says there is NO SUGAR. Print anyway? Hands clear.' : 'Start printing? Sugar is hot: hands clear.')) return;
   try {
-    await api('/print', { method: 'POST', body: JSON.stringify({ sn: $('printer').value, design: spec(), size: Number($('size').value) }) });
+    await api('/print', { method: 'POST', body: JSON.stringify({ sn: $('printer').value, design: spec(), size: Number($('size').value), force: empty }) });
     $('msg').textContent = 'Sent to the printer';
   } catch (e) { alert(e.message); }
 };
