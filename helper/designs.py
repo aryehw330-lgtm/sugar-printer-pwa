@@ -152,7 +152,7 @@ def placed(spec, size):
     points = [p for s in strokes for p in s]
     if not points or not all(math.isfinite(v) for p in points for v in p):
         raise ValueError("Nothing to print yet")
-    if size not in (60, 80, 100):
+    if size not in (40, 50, 60, 80, 100):
         raise ValueError("Pick a size")
     xs, ys = [p[0] for p in points], [p[1] for p in points]
     width, height = max(xs) - min(xs), max(ys) - min(ys)

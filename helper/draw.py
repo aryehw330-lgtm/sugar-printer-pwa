@@ -6,7 +6,7 @@ import math
 
 from shapely.geometry import LineString
 
-MAX_X, MAX_Y = 120, 20   # held very short until the plate's real travel is measured: it hit the front end
+MAX_X, MAX_Y = 120, 20   # MAX_Y is how far the plate may come forward from home: short until measured
 TRAVEL = 3000            # mm per minute between lines
 RETRACT = 1.0            # pull the sugar back this much between lines, to stop drips
 CHUNK = 12               # moves per message
@@ -27,47 +27,47 @@ def in_order(strokes):
 def plan(strokes, sugar, flow, speed, centre_x, centre_y):
     """flow is sugar units per mm, speed is mm per minute.
 
-    Home is the left edge, near the front of the plate. Larger Y is further back on the plate, so the
-    design's top goes towards larger Y, away from the hand holding the skewer.
+    Home is the left edge of the plate, and the BACK end of its travel: from there the plate only comes
+    forward. So centre_y and the points below are distances forward from home, and every move is relative,
+    which needs no position numbers from the printer. The design's top is the end nearest home.
     """
     paths = []
     for stroke in strokes:
         line = LineString(stroke).simplify(0.3)
-        points = [(round(centre_x + x, 2), round(centre_y + y, 2)) for x, y in line.coords]
+        points = [(round(centre_x + x, 2), round(centre_y - y, 2)) for x, y in line.coords]
         if any(not (0 <= x <= MAX_X and 0 <= y <= MAX_Y) for x, y in points):
             raise ValueError("That goes off the plate. Pick a smaller size or move it towards the middle.")
         paths.append(points)
 
     moves = []  # (gcode, seconds)
-    at, fed = (0.0, 0.0), 0.0
+    at = (0.0, 0.0)
 
     def go(point, command, rate, extrude=""):
         nonlocal at
-        moves.append((f"{command} F{rate} X{point[0]} Y{point[1]}{extrude}", math.dist(at, point) / rate * 60))
+        # Forward from home is the printer's minus Y direction.
+        moves.append((f"{command} F{rate} X{point[0] - at[0]:.2f} Y{at[1] - point[1]:.2f}{extrude}",
+                      math.dist(at, point) / rate * 60))
         at = point
 
     def feed(amount):
-        nonlocal fed
-        fed += amount
-        moves.append((f"G1 F250 E{fed:.3f}", abs(amount) / 250 * 60))
+        moves.append((f"G1 F250 E{amount:.3f}", abs(amount) / 250 * 60))
 
-    for number, points in enumerate(in_order(paths)):
+    for points in in_order(paths):
         go(points[0], "G0", TRAVEL)
         if sugar:
             feed(RETRACT)  # primes the first line, and gives back what was pulled after the last one
         for point in points[1:]:
             if sugar:
-                fed += math.dist(at, point) * flow
-                go(point, "G1", speed, f" E{fed:.3f}")
+                go(point, "G1", speed, f" E{math.dist(at, point) * flow:.3f}")
             else:
                 go(point, "G1", speed)
         if sugar:
             feed(-RETRACT)
 
-    chunks = [(["G28 X0 Y0", "G92 E0"], 7.0)]
+    chunks = [(["G28 X0 Y0"], 7.0)]
     for i in range(0, len(moves), CHUNK):
         part = moves[i:i + CHUNK]
         # A little longer than the distance alone, to allow for speeding up and slowing down.
-        chunks.append(([g for g, _ in part], sum(s for _, s in part) * 1.1 + 0.02 * len(part)))
+        chunks.append((["G91", "M83", *[g for g, _ in part], "G90", "M82"], sum(s for _, s in part) * 1.1 + 0.02 * len(part)))
     chunks.append((["G28 X0 Y0"], 1.0))
     return chunks
