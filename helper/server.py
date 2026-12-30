@@ -155,7 +155,8 @@ def plan_drawing(body, status):
     if status.get("printMode", "0") != "0":
         raise ValueError("The printer is stuck in a print. Turn it off and on.")
     if sugar:
-        if status.get("isHaveBed") != "1":
+        # skipStickCheck: for when the stick is in but its sensor does not register it.
+        if status.get("isHaveBed") != "1" and body.get("skipStickCheck") is not True:
             raise ValueError("Put the skewer in first")
         cur, target = float(status.get("curTemp", 0)), float(status.get("tarTemp", 0))
         if target < 60 or abs(cur - target) > 5:
