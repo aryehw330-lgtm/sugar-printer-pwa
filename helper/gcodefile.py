@@ -6,11 +6,13 @@ import math
 import time
 
 from shapely.geometry import LineString
+from shapely.ops import unary_union
 
 import draw
 
 FLOW = 0.2046        # sugar units per mm, as in the app's file
 SPEED = 3000         # mm per minute
+APART = 2.0          # mm between the two passes of a line: the app draws every line twice, side by side
 CENTRE_X = 103.0     # plate position of the middle of a design
 JOIN_Y = 200.0       # the design's skewer end; the plate's Y runs from here towards the skewer handle
 
@@ -87,8 +89,18 @@ def paths(strokes):
     return [main, *lines]
 
 
+def walls(lines):
+    """Every line twice, side by side: the outlines of a narrow ribbon along them, as the app's files do."""
+    ribbon = unary_union([LineString(l) for l in lines]).buffer(APART / 2)
+    rings = []
+    for polygon in getattr(ribbon, "geoms", [ribbon]):
+        rings.append(polygon.exterior)
+        rings += [hole for hole in polygon.interiors if LineString(hole).length > 6]  # skip pinholes
+    return [list(ring.simplify(0.15).coords) for ring in rings]
+
+
 def build(strokes):
-    lines = paths(strokes)
+    lines = walls(paths(strokes))
     xs = [x for l in lines for x, _ in l]
     ys = [y for l in lines for _, y in l]
     if min(xs) < 45 or max(xs) > 165 or min(ys) < 90:
