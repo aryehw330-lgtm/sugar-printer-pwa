@@ -12,7 +12,8 @@ import draw
 FLOW = 0.2046        # sugar units per mm, as in the app's file
 TRAVEL = 3000        # mm per minute when not drawing
 SPEED = 1200         # a bit under half the app's speed, with twice the sugar per mm: one thick line
-THICK = 2 * FLOW     # sugar per mm, in place of the app's two passes side by side
+THICK = 0.5          # sugar per mm, in place of the app's two passes side by side
+RUN_IN = 14.0        # mm the first line is started early, to close the gap left while sugar begins to flow
 AGAIN = 0.25         # share of that where the line runs back over itself
 CENTRE_X = 101.0     # plate position of the middle of a design: on the skewer, judged from a photo of a real heart
 MIDDLE_Y = 160.0     # plate position of the middle of a design: the plate's Y runs away from the skewer clamp
@@ -88,6 +89,19 @@ def side_start(line):
     return ring[i:] + ring[:i + 1]
 
 
+def run_in(line):
+    """Sugar starts a little late, so begin RUN_IN mm along the line, go back to its start, then carry on."""
+    head, left = [line[0]], RUN_IN
+    for a, b in zip(line, line[1:]):
+        d = math.dist(a, b)
+        if d >= left:
+            head.append((a[0] + (b[0] - a[0]) * left / d, a[1] + (b[1] - a[1]) * left / d))
+            break
+        head.append(b)
+        left -= d
+    return head[::-1] + line[1:]
+
+
 def segments(line, step=1.5):
     """The line in short pieces, each with whether it runs back over sugar already laid."""
     pieces, laid, run = [], [], 0.0
@@ -108,9 +122,10 @@ def segments(line, step=1.5):
 def build(strokes):
     together = len(strokes) > 1  # names and finger drawings: the joined route already covers each line twice
     lines = [side_start(l) for l in paths(strokes)]
+    lines[0] = run_in(lines[0])
     xs = [x for l in lines for x, _ in l]
     ys = [y for l in lines for _, y in l]
-    if min(xs) < 40 or max(xs) > 165 or min(ys) < 95 or max(ys) > 245:
+    if min(xs) < 38 or max(xs) > 165 or min(ys) < 95 or max(ys) > 258:
         raise ValueError("Too big for the plate: pick a smaller size")
     out, e = [], 0.0
     for points in lines:

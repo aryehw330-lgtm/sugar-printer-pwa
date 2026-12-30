@@ -65,7 +65,7 @@
     <select id="kind"><option value="design">Ready designs</option><option value="text">A name</option><option value="draw">Draw with my finger</option></select>
     <select id="design"></select>
     <input id="words" maxlength="8" placeholder="Name, up to 8 letters" autocapitalize="characters" hidden>
-    <select id="size"><option value="40">Small (4 cm)</option><option value="60">Medium (6 cm)</option><option value="80">Large (8 cm)</option><option value="100">Extra large (10 cm)</option><option value="120" selected>Biggest (12 cm)</option></select>
+    <select id="size"><option value="40">Small (4 cm)</option><option value="60">Medium (6 cm)</option><option value="80">Large (8 cm)</option><option value="100">Extra large (10 cm)</option><option value="120" selected>Big (12 cm)</option><option value="150">Biggest (up to 15 cm tall)</option></select>
     <canvas id="preview" width="500" height="650" style="width:100%;display:block;margin:8px 0;border:1px solid var(--line);border-radius:10px;touch-action:none"></canvas>
     <small id="hint">Put the skewer in, then tap Print. Heat to 105°.</small>
     <div class="two" id="drawTools" hidden><button id="btnUndo">Undo line</button><button id="btnErase">Erase all</button></div>
@@ -156,7 +156,7 @@ document.addEventListener('visibilitychange', release);
 window.addEventListener('blur', release);
 let strokes = [], rings = [], pieces = 0;
 // canvas pixels per mm: finger drawing is true to a 100 x 130 mm piece of plate; previews zoom out so 12 cm fits
-const px = () => $('kind').value === 'draw' ? 5 : 4;
+const px = () => $('kind').value === 'draw' ? 5 : 3.8;
 const ctx = () => $('preview').getContext('2d');
 const toPx = ([x, y]) => [250 + x * px(), 325 - y * px()];
 

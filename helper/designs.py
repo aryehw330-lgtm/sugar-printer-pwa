@@ -11,7 +11,7 @@ from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
 LINE_WIDTH = HEIGHT = 2.0
-MAX_WIDTH, MAX_HEIGHT = 120.0, 120.0
+MAX_WIDTH, MAX_HEIGHT = 125.0, 150.0
 
 
 def curve(count, point, start=0.0, end=1.0):
@@ -192,7 +192,7 @@ def placed(spec, size):
     points = [p for s in strokes for p in s]
     if not points or not all(math.isfinite(v) for p in points for v in p):
         raise ValueError("Nothing to print yet")
-    if size not in (40, 50, 60, 80, 100, 120):
+    if size not in (40, 50, 60, 80, 100, 120, 150):
         raise ValueError("Pick a size")
     xs, ys = [p[0] for p in points], [p[1] for p in points]
     width, height = max(xs) - min(xs), max(ys) - min(ys)
