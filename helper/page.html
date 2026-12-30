@@ -15,6 +15,9 @@
   .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:14px; }
   button { background:var(--accent); color:#fff; border:0; border-radius:10px; padding:14px; font-size:16px; width:100%; }
   button:disabled { opacity:.4; }
+  button { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
+  button.hold { touch-action:none; }  /* a held finger drives the printer instead of scrolling */
+  button.held { filter:brightness(.75); }
   input, select { width:100%; padding:12px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--fg); font-size:17px; }
   .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
   .two { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
@@ -108,7 +111,33 @@ async function act(action, value) {
 $('btnPin').onclick = () => { pin = $('pin').value.trim(); try { localStorage.setItem('pin', pin); } catch (e) {} refresh(); };
 $('printer').onchange = show;
 $('btnHeat').onclick = () => act('heat', Number($('temp').value));
-document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => act(b.dataset.a, Number($('step').value)));
+
+// Arrows and sugar repeat while held. The pause is longer than one move takes, so the printer
+// never builds up a backlog and stops as soon as the finger lifts.
+const HOLD = ['left', 'right', 'up', 'down', 'extrude', 'retract'];
+let held = null;
+function release() { if (held) { held.classList.remove('held'); held = null; } }
+async function hold(button) {
+  release(); held = button; button.classList.add('held');
+  const action = button.dataset.a, started = Date.now();
+  const press = started + Math.random();  // tells this press apart from a newer one
+  button.press = press;
+  while (held === button && button.press === press && !button.disabled && Date.now() - started < 30000) {
+    const step = Number($('step').value);
+    const gap = action === 'extrude' || action === 'retract' ? 350 : step === 5 ? 500 : 180;
+    await Promise.all([act(action, step), new Promise(done => setTimeout(done, gap))]);
+  }
+  if (button.press === press && held === button) release();
+}
+document.querySelectorAll('[data-a]').forEach(b => {
+  if (!HOLD.includes(b.dataset.a)) { b.onclick = () => act(b.dataset.a, Number($('step').value)); return; }
+  b.classList.add('hold');
+  b.onpointerdown = e => { e.preventDefault(); if (e.button === 0) { b.setPointerCapture?.(e.pointerId); hold(b); } };
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = release;
+});
+document.addEventListener('contextmenu', e => { if (e.target.closest('button')) e.preventDefault(); });
+document.addEventListener('visibilitychange', release);
+window.addEventListener('blur', release);
 refresh();
 setInterval(refresh, 2000);
 </script>
