@@ -5,9 +5,8 @@ Copied from a real print captured on 2026-12-29. The printer downloads the file 
 import math
 import time
 
-from shapely.geometry import LineString
-
 import draw
+import geo
 
 FLOW = 0.2046        # sugar units per mm, as in the app's file
 TRAVEL = 3000        # mm per minute when not drawing
@@ -75,7 +74,7 @@ def paths(strokes):
     high = max(y for s in strokes for _, y in s)
     bottom = max(TOP_Y, MIDDLE_Y - (high - low) / 2) + (high - low)
     # Turned half round, so the design is upright when held by the skewer.
-    lines = [[(CENTRE_X - x, bottom - (y - low)) for x, y in LineString(s).simplify(0.2).coords] for s in strokes]
+    lines = [[(CENTRE_X - x, bottom - (y - low)) for x, y in geo.simplify(s, 0.2)] for s in strokes]
     return lines
 
 

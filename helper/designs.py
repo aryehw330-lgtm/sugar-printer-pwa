@@ -1,16 +1,12 @@
-"""Turn lines into the printer's print file: a binary STL of 2 mm wide, 2 mm tall sugar lines.
+"""The ready designs and letters, and how a chosen one is sized.
 
 Coordinates are millimetres, x to the right, y UP, centred on 0,0 (the skewer runs along x = 0).
 """
 import math
-import struct
 
-from shapely import constrained_delaunay_triangles
-from shapely.geometry import LineString
-from shapely.geometry.polygon import orient
-from shapely.ops import unary_union
+import geo
 
-LINE_WIDTH = HEIGHT = 2.0
+LINE_WIDTH = 2.0
 MAX_WIDTH, MAX_HEIGHT = 120.0, 120.0
 
 
@@ -389,32 +385,10 @@ def placed(spec, size):
 
 
 def shape(spec, size):
-    """The merged sugar outline of a design, as polygons."""
-    lines = [LineString(s).simplify(0.1) for s in placed(spec, size)]
-    merged = unary_union([line.buffer(LINE_WIDTH / 2, quad_segs=6) for line in lines]).simplify(0.05)
-    return [orient(p) for p in getattr(merged, "geoms", [merged])]
+    """The design's lines, grouped by which ones touch: one group lifts as one piece."""
+    return geo.pieces([geo.simplify(s, 0.1) for s in placed(spec, size)], LINE_WIDTH)
 
 
-def outline(polygons):
-    return [[(round(x, 2), round(y, 2)) for x, y in ring.coords]
-            for p in polygons for ring in (p.exterior, *p.interiors)]
-
-
-def stl(polygons):
-    facets = []
-    for p in polygons:
-        for t in constrained_delaunay_triangles(p).geoms:
-            a, b, c = orient(t).exterior.coords[:3]  # counter-clockwise seen from above
-            facets.append(((0, 0, 1), [(*a, HEIGHT), (*b, HEIGHT), (*c, HEIGHT)]))
-            facets.append(((0, 0, -1), [(*a, 0), (*c, 0), (*b, 0)]))
-        for ring in (p.exterior, *p.interiors):  # walls; orient() makes them all face outward
-            for a, b in zip(ring.coords, ring.coords[1:]):
-                dx, dy = b[0] - a[0], b[1] - a[1]
-                length = math.hypot(dx, dy) or 1
-                normal = (dy / length, -dx / length, 0)
-                facets.append((normal, [(*a, 0), (*b, 0), (*b, HEIGHT)]))
-                facets.append((normal, [(*a, 0), (*b, HEIGHT), (*a, HEIGHT)]))
-    out = bytearray(b"Sugar Printer".ljust(80, b" ") + struct.pack("<I", len(facets)))
-    for normal, corners in facets:
-        out += struct.pack("<12fH", *normal, *[v for c in corners for v in c], 0)
-    return bytes(out)
+def outline(groups):
+    """The lines to show on screen."""
+    return [[(round(x, 2), round(y, 2)) for x, y in line] for group in groups for line in group]

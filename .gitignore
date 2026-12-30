@@ -4,3 +4,7 @@ helper/__pycache__/
 helper/panda-test.stl
 helper/event.json
 helper/machines.json
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

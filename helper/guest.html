@@ -114,6 +114,7 @@
   <button id="btnForce">Stick is in: start now</button>
   <button id="btnStop">STOP printing</button>
   <button id="btnHome">Back to the start</button>
+  <button id="btnAdmin">Admin screen</button>
   <button id="btnClose">Close</button>
 </div>
 
@@ -144,7 +145,7 @@ function art(svg, lines) {
   const points = lines.flat(), xs = points.map(p => p[0]), ys = points.map(p => p[1]);
   const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys), side = Math.max(w, h) * 1.14;
   svg.setAttribute('viewBox', `${(Math.max(...xs) + Math.min(...xs) - side) / 2} ${(-Math.max(...ys) - Math.min(...ys) - side) / 2} ${side} ${side}`);
-  svg.innerHTML = lines.map(l => `<path stroke-width="${side / 95}" d="M${l.map(([x, y]) => x.toFixed(1) + ' ' + (-y).toFixed(1)).join('L')}"/>`).join('');
+  svg.innerHTML = lines.map(l => `<path stroke-width="${side / 55}" d="M${l.map(([x, y]) => x.toFixed(1) + ' ' + (-y).toFixed(1)).join('L')}"/>`).join('');
   return [...svg.querySelectorAll('path')];
 }
 
@@ -186,7 +187,7 @@ async function loadDesigns() {
 // only the pictures ticked for this event
 function offer() { for (const card of $('grid').children) card.hidden = !!offered && !offered.includes(card.dataset.name); }
 
-const warm = p => Number(p.tarTemp) >= 60 && Math.abs(Number(p.curTemp) - Number(p.tarTemp)) <= 5;
+const warm = p => Number(p.tarTemp) >= 60 && Math.abs(Number(p.curTemp) - Number(p.tarTemp)) <= 10;
 const ours = () => printers.filter(p => p.online && (!only || p.number === only));
 // free: not printing, hot, and the last candy has had a minute to harden
 const free = () => ours().filter(p => p.printMode === '0' && warm(p) && Date.now() - (finished[p.sn] || 0) > 60000);
@@ -216,8 +217,8 @@ async function print(skipStickCheck) {
   go('printing'); burst(); started = Date.now(); sawPrinting = false;
   const lines = rings[design], paths = art($('live'), lines);
   $('live').setAttribute('class', 'art sugar');
-  // the sugar is drawn at 20 mm a second; the preview has two edges for every line
-  const scale = size / 80, mm = lines.flatMap(l => l.slice(1).map((p, i) => Math.hypot(p[0] - l[i][0], p[1] - l[i][1]))).reduce((a, b) => a + b, 0) / 2 * scale;
+  // the sugar is drawn at 20 mm a second
+  const scale = size / 80, mm = lines.flatMap(l => l.slice(1).map((p, i) => Math.hypot(p[0] - l[i][0], p[1] - l[i][1]))).reduce((a, b) => a + b, 0) * scale;
   const seconds = mm / 20 + 4;
   paths.forEach(p => {
     const n = p.getTotalLength();
@@ -255,7 +256,7 @@ function update() {
   $('done').textContent = fresh.map(q => `Machine ${q.number} is done! Lift in ${Math.ceil(60 - (Date.now() - finished[q.sn]) / 1000)}s`).join(' · ');
   if (screen === 'choose') {
     const all = ours();
-    const note = !all.length ? 'Waking up the candy machine…' : free().length ? '' : all.every(q => q.printMode !== '0') ? 'Busy making candy…' : all.some(q => !warm(q)) ? 'The sugar is still melting…' : 'Cooling the last candy…';
+    const note = !all.length ? 'Waking up the candy machine…' : free().length ? '' : all.every(q => q.printMode !== '0') ? 'Busy making candy…' : all.every(q => Number(q.tarTemp) < 60) ? 'The heater is off. Please ask a helper.' : all.some(q => !warm(q)) ? 'The sugar is still melting…' : 'Cooling the last candy…';
     $('notice').textContent = note; $('notice').hidden = !note; $('grid').classList.toggle('off', !!note);
   }
   if (!p?.online) return;
@@ -304,6 +305,8 @@ let hold = null;
 $('corner').onpointerdown = () => hold = setTimeout(() => { if (pin) $('staff').hidden = false; }, 2000);
 $('corner').onpointerup = $('corner').onpointerleave = $('corner').onpointercancel = () => clearTimeout(hold);
 document.addEventListener('contextmenu', e => e.preventDefault());
+// forgets the PIN first, so the admin screen always asks for it here
+$('btnAdmin').onclick = () => { store('pin', ''); location.href = '/admin'; };
 $('btnClose').onclick = () => $('staff').hidden = true;
 $('btnHome').onclick = () => { $('staff').hidden = true; go('choose'); };
 $('btnStop').onclick = async () => { $('staff').hidden = true; go('choose'); // stops every machine

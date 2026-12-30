@@ -17,6 +17,8 @@ import gcodefile
 import draw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.environ.get("SUGAR_DATA") or HERE  # where the PIN and choices are kept; the Android app sets its own
+wifi_address = None  # the Android app fills this in
 PRINTER_PORT, LISTEN_PORT = 5286, 52086
 WEB_PORT = int(os.environ.get("WEB_PORT", "8765"))
 DRY_RUN = os.environ.get("DRY_RUN") == "1"
@@ -25,12 +27,13 @@ STATUS_FIELDS = ("curTemp", "tarTemp", "printMode", "isLock", "isHaveMaterial", 
 
 printers = {}  # sn -> {"ip", "seen", "status"}
 files = {}  # random name -> print file the printer will fetch
+heating = {}  # sn -> temperature asked for; the printer only keeps heating while it is repeated
 lock = threading.Lock()
 udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
 
 def load_pin():
-    path = os.path.join(HERE, "pin.txt")
+    path = os.path.join(DATA, "pin.txt")
     if os.path.exists(path):
         with open(path) as f:
             return f.read().strip()
@@ -45,6 +48,8 @@ def send(message, host):
 
 
 def my_address():
+    if wifi_address:
+        return wifi_address
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(("10.255.255.255", 1))  # picks the Wi-Fi address, sends nothing
@@ -94,6 +99,25 @@ def listen():
             time.sleep(0.2)
 
 
+def heat_once():
+    """Ask again for every temperature that is switched on, as the Panda app does every 5 seconds."""
+    with lock:
+        wanted = [(printers[sn]["ip"], temp) for sn, temp in heating.items()
+                  if sn in printers and time.time() - printers[sn]["seen"] < 10]
+    for ip, temp in wanted:
+        try:
+            send({"sn": "ALL", "cmd": "Gcode", "gcode": gcode_for("heat", temp)}, ip)
+        except OSError:
+            pass
+
+
+def keep_warm():
+    while True:
+        time.sleep(5)
+        if not DRY_RUN:
+            heat_once()
+
+
 def gcode_for(action, value):
     """The only things a phone may ask for. Commands copied from the Panda app."""
     if action == "home":
@@ -103,7 +127,7 @@ def gcode_for(action, value):
     if action == "heat":
         if type(value) is not int or not 1 <= value <= MAX_TEMP:
             raise ValueError(f"Temperature must be a whole number from 1 to {MAX_TEMP}")
-        return [f"M104 T0 S{value}"]
+        return [f"M104 T0 S{value}.0"]
     if action == "heat_off":
         return ["M104 T0 S0"]
     if action == "extrude":
@@ -130,7 +154,7 @@ def print_messages(body, status):
     if status.get("printMode", "0") != "0":
         raise ValueError("The printer is already printing")
     cur, target = float(status.get("curTemp", 0)), float(status.get("tarTemp", 0))
-    if target < 60 or abs(cur - target) > 5:
+    if target < 60 or abs(cur - target) > 10:
         raise ValueError("Not warmed up yet")
     if is_sample(body.get("design")):
         with open(SAMPLE, "rb") as f:
@@ -159,7 +183,7 @@ def plan_drawing(body, status):
         if status.get("isHaveBed") != "1" and body.get("skipStickCheck") is not True:
             raise ValueError("Put the skewer in first")
         cur, target = float(status.get("curTemp", 0)), float(status.get("tarTemp", 0))
-        if target < 60 or abs(cur - target) > 5:
+        if target < 60 or abs(cur - target) > 10:
             raise ValueError("Not warmed up yet")
     flow, speed = body.get("flow"), body.get("speed")
     centre_x, centre_y = body.get("x"), body.get("y")
@@ -201,11 +225,11 @@ def start_drawing(chunks, ip):
     threading.Thread(target=run, daemon=True).start()
 
 
-EVENT = os.path.join(HERE, "event.json")  # which designs and what size the guest screen uses
+EVENT = os.path.join(DATA, "event.json")  # which designs and what size the guest screen uses
 SIZES = (60, 80, 100, 120)
 
 
-MACHINES = os.path.join(HERE, "machines.json")  # so each printer keeps the same number
+MACHINES = os.path.join(DATA, "machines.json")  # so each printer keeps the same number
 
 
 def machine_number(sn):
@@ -244,6 +268,8 @@ def save_event(body):
 
 def guest_address():
     """The iPad's address by the computer's name, which stays the same on every Wi-Fi."""
+    if wifi_address:
+        return f"http://{wifi_address}:{WEB_PORT}/guest"
     try:
         name = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True, timeout=5).stdout.strip()
     except OSError:
@@ -331,6 +357,12 @@ class Handler(BaseHTTPRequestHandler):
                     "G92 E0", "G1 F250 E-4", "G92 E0", "G91", "G0 F250 Z5", "G90", "G28 X0 Y0"]}]
             else:
                 messages = [{"sn": "ALL", "cmd": "Gcode", "gcode": gcode_for(body.get("action"), body.get("value"))}]
+            if body.get("action") == "heat":
+                with lock:
+                    heating[body.get("sn")] = body.get("value")
+            elif body.get("action") == "heat_off":
+                with lock:
+                    heating.pop(body.get("sn"), None)
             for i, message in enumerate(messages):
                 if i:
                     time.sleep(0.5)
@@ -344,7 +376,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": str(e)})
 
 
-if __name__ == "__main__":
+def start():
+    """Start looking for printers and serving the pages. Returns the web server, not yet serving."""
+    global PIN
     PIN = load_pin()
     udp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     udp.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
@@ -352,6 +386,12 @@ if __name__ == "__main__":
     web = ThreadingHTTPServer(("0.0.0.0", WEB_PORT), Handler)
     threading.Thread(target=listen, daemon=True).start()
     threading.Thread(target=search, daemon=True).start()
+    threading.Thread(target=keep_warm, daemon=True).start()
+    return web
+
+
+if __name__ == "__main__":
+    web = start()
     print(f"\n  Admin (computer):  http://{my_address()}:{WEB_PORT}/admin\n  Guests (iPad):     {guest_address()}\n  PIN: {PIN}\n\n"
           "  Keep this window open. Press Control-C to stop.\n", flush=True)
     try:

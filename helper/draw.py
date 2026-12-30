@@ -4,7 +4,7 @@ The result is a list of (gcode lines, seconds they take) that the helper sends o
 """
 import math
 
-from shapely.geometry import LineString
+import geo
 
 MAX_X, MAX_Y = 170, 130   # MAX_Y is how far the plate may come forward from home: short until measured
 TRAVEL = 3000            # mm per minute between lines
@@ -123,8 +123,8 @@ def one_line(strokes, step=1.5, touch=0.9):
             stack.append(after)
         else:
             route.append(stack.pop())
-    line = LineString([nodes[i] for i in route[::-1]]).simplify(0.25)
-    return [(round(x, 2), round(y, 2)) for x, y in line.coords]
+    line = geo.simplify([nodes[i] for i in route[::-1]], 0.25)
+    return [(round(x, 2), round(y, 2)) for x, y in line]
 
 
 def plan(strokes, sugar, flow, speed, centre_x, centre_y, layers=1):
@@ -136,8 +136,8 @@ def plan(strokes, sugar, flow, speed, centre_x, centre_y, layers=1):
     """
     paths = []
     for stroke in strokes:
-        line = LineString(stroke).simplify(0.4)
-        points = [(round(centre_x + x, 2), round(centre_y + y, 2)) for x, y in line.coords]
+        line = geo.simplify(stroke, 0.4)
+        points = [(round(centre_x + x, 2), round(centre_y + y, 2)) for x, y in line]
         if any(not (0 <= x <= MAX_X and 0 <= y <= MAX_Y) for x, y in points):
             raise ValueError("That goes off the plate. Pick a smaller size or move it towards the middle.")
         paths.append(points)

@@ -174,7 +174,7 @@ async function refresh() {
   if (!pin) return;
   try {
     const status = await api('/status');
-    printers = status.printers; $('guestAddress').textContent = status.guest || '';
+    printers = status.printers; $('guestAddress').textContent = status.guest ? `${status.guest}  ·  PIN ${pin}` : '';
     $('login').hidden = true; $('app').hidden = false;
     const chosen = $('printer').value;
     printers.sort((a, b) => a.number - b.number);
@@ -213,7 +213,7 @@ function show() {
     if (wasPrinting[q.sn] && q.printMode !== '1') doneAt[q.sn] = Date.now();
     wasPrinting[q.sn] = q.printMode === '1';
   }
-  const ready = !printing && tar >= 60 && Math.abs(cur - tar) <= 5;
+  const ready = !printing && tar >= 60 && Math.abs(cur - tar) <= 10;
   $('btnDraw').disabled = $('btnGo').disabled = !ready;
   const wait = Math.ceil(60 - (Date.now() - (doneAt[p.sn] || 0)) / 1000);
   if (printing) state('#2f6fed', 'Printing… keep hands clear');
@@ -272,7 +272,7 @@ function paint() {
   c.strokeStyle = '#999'; c.lineWidth = 2; c.setLineDash([10, 10]);
   c.beginPath(); c.moveTo(250, 0); c.lineTo(250, 650); c.stroke(); c.setLineDash([]);
   c.lineJoin = c.lineCap = 'round';
-  c.strokeStyle = '#d6336c'; c.lineWidth = kind === 'draw' ? 10 : 3;
+  c.strokeStyle = '#d6336c'; c.lineWidth = kind === 'draw' ? 10 : 6;
   for (const line of kind === 'draw' ? strokes : rings) {
     c.beginPath();
     line.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](...toPx(p)));
@@ -326,7 +326,7 @@ function thumbnail(canvas, lines) {
   const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
   const left = Math.min(...xs), right = Math.max(...xs), low = Math.min(...ys), high = Math.max(...ys);
   const k = 180 / Math.max(right - left, high - low);
-  c.lineJoin = c.lineCap = 'round'; c.strokeStyle = '#d6336c'; c.lineWidth = 3;
+  c.lineJoin = c.lineCap = 'round'; c.strokeStyle = '#d6336c'; c.lineWidth = 7;
   for (const line of lines) {
     c.beginPath();
     line.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](100 + (x - (left + right) / 2) * k, 100 - (y - (low + high) / 2) * k));
@@ -362,7 +362,13 @@ async function loadDesigns() {
 // A printer learns a new Wi-Fi over Bluetooth, with the same messages the Panda app sends.
 let ble = null, bleText = '';
 const wifiNote = t => $('wifiNote').textContent = t;
-$('wifiCannot').hidden = !!navigator.bluetooth; $('wifiSteps').hidden = !navigator.bluetooth;
+// Chrome on the computer talks Bluetooth itself; inside the Android app, the app does it
+const app = window.AndroidBle;
+$('wifiCannot').hidden = !!(navigator.bluetooth || app); $('wifiSteps').hidden = !(navigator.bluetooth || app);
+window.bleFound = name => { $('wifiForm').hidden = false; $('btnSendWifi').disabled = false; bleText = ''; wifiNote(`Found ${name}`); };
+const decoder = new TextDecoder();
+window.bleData = base64 => heard(Uint8Array.from(atob(base64), c => c.charCodeAt(0)));
+window.bleFail = why => { $('btnSendWifi').disabled = false; wifiNote(why); };
 function fromPrinter(data) {
   if (Array.isArray(data.scan)) $('networks').replaceChildren(...data.scan.map(n => new Option(typeof n === 'string' ? n : n.ssid || n.name || '')));
   if (data.ssid && !$('ssid').value) $('ssid').value = data.ssid;
@@ -378,6 +384,7 @@ function heard(value) {
   catch (e) { if (bleText.length > 4000 || !bleText.startsWith('{')) bleText = ''; }
 }
 $('btnFind').onclick = async () => {
+  if (app) { wifiNote('Looking for the printer…'); return app.find(); }
   try {
     const device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'SYE' }], optionalServices: [0xfa86] });
     wifiNote('Connecting…');
@@ -399,7 +406,8 @@ $('btnSendWifi').onclick = async () => {
   try {
     $('btnSendWifi').disabled = true; bleText = '';
     wifiNote('Sending… this can take half a minute.');
-    await ble.writeValueWithResponse(new TextEncoder().encode(JSON.stringify({ cmd: 'wifi', ssid, passwd })));
+    const message = JSON.stringify({ cmd: 'wifi', ssid, passwd });
+    if (app) app.send(message); else await ble.writeValueWithResponse(new TextEncoder().encode(message));
     setTimeout(() => { if ($('btnSendWifi').disabled) { $('btnSendWifi').disabled = false; wifiNote('No answer yet. If the printer does not show at the top in a minute, try again.'); } }, 30000);
   } catch (e) { $('btnSendWifi').disabled = false; wifiNote('Bluetooth: ' + e.message + '. Tap “Find the printer” again.'); }
 };
