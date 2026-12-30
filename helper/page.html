@@ -41,6 +41,7 @@
     <div class="big"><span id="cur">–</span>°C</div>
     <small>target <span id="tar">–</span>°C · <span id="online">searching…</span></small>
     <div id="sensors"></div>
+    <div id="step2" hidden style="margin-top:8px;padding:14px;border-radius:10px;background:#ffe08a;color:#222;font-size:20px;font-weight:700;text-align:center"></div>
   </div>
   <div id="msg"></div>
 
@@ -112,7 +113,9 @@ function show() {
   $('cur').textContent = p?.curTemp ?? '–';
   $('tar').textContent = p?.tarTemp ?? '–';
   $('sensors').textContent = p?.online ? (p.isHaveBed === '1' ? '✅ Skewer in' : '⬜ No skewer') : '';
-  $('online').textContent = !p ? 'searching for the printer…' : p.online ? 'connected' : 'not answering';
+  if (waiting && p?.isHaveBed === '1') { waiting = false; $('step2').hidden = true; }
+  if (waiting) { $('step2').textContent = 'Now put the skewer in. Hands clear of the head.'; $('step2').hidden = false; }
+  $('online').textContent = !p ?'searching for the printer…' : p.online ? 'connected' : 'not answering';
   document.querySelectorAll('.act').forEach(b => b.disabled = !p?.online);
 }
 
@@ -154,6 +157,8 @@ document.querySelectorAll('[data-a]').forEach(b => {
 document.addEventListener('contextmenu', e => { if (e.target.closest('button')) e.preventDefault(); });
 document.addEventListener('visibilitychange', release);
 window.addEventListener('blur', release);
+let waiting = false;  // Print was sent and the skewer isn't in yet
+document.querySelector('[data-a=stop]').addEventListener('click', () => { waiting = false; $('step2').hidden = true; });
 let strokes = [], rings = [], pieces = 0;
 const PX = 5;  // canvas pixels per mm; the canvas is a 100 x 130 mm piece of the plate
 const ctx = () => $('preview').getContext('2d');
@@ -211,10 +216,11 @@ async function loadDesigns() {
   preview();
 }
 $('btnPrint').onclick = async () => {
+  if (printers.find(p => p.sn === $('printer').value)?.isHaveBed === '1') return alert('First take the skewer out. Then press Print.');
   if (!confirm('Start printing? Sugar is hot: hands clear.')) return;
   try {
     await api('/print', { method: 'POST', body: JSON.stringify({ sn: $('printer').value, design: spec(), size: Number($('size').value) }) });
-    alert('Sent. Now put the skewer in, and keep your hand clear of the head.');
+    waiting = true; show(); scrollTo({ top: 0, behavior: 'smooth' });
   } catch (e) { alert(e.message); }
 };
 setInterval(() => loadDesigns().catch(() => {}), 1000);
