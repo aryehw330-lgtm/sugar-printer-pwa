@@ -6,13 +6,14 @@ import math
 import time
 
 from shapely.geometry import LineString
-from shapely.ops import unary_union
 
 import draw
 
 FLOW = 0.2046        # sugar units per mm, as in the app's file
-SPEED = 3000         # mm per minute
-APART = 2.0          # mm between the two passes of a line: the app draws every line twice, side by side
+TRAVEL = 3000        # mm per minute when not drawing
+SPEED = TRAVEL // 2  # half the app's speed with twice the sugar: one thick line, the same sugar per second
+THICK = 2 * FLOW     # sugar per mm, in place of the app's two passes side by side
+AGAIN = 0.25         # share of that where the line runs back over itself
 CENTRE_X = 101.0     # plate position of the middle of a design: on the skewer, judged from a photo of a real heart
 BOTTOM_Y = 200.0     # the design's bottom; the plate's Y runs from here towards the skewer handle
 
@@ -75,34 +76,44 @@ def paths(strokes):
     return lines
 
 
-def walls(lines):
-    """Every line twice, side by side: the outlines of a narrow ribbon along them, as the app's files do."""
-    ribbon = unary_union([LineString(l) for l in lines]).buffer(APART / 2)
-    rings = []
-    for polygon in getattr(ribbon, "geoms", [ribbon]):
-        rings.append(polygon.exterior)
-        rings += [hole for hole in polygon.interiors if LineString(hole).length > 6]  # skip pinholes
-    return [side_start(list(ring.simplify(0.15).coords)) for ring in rings]
-
-
-def side_start(ring):
+def side_start(line):
     """Begin a closed line at its point furthest to the side: sugar heaps up when a line starts on the skewer."""
-    ring = ring[:-1]
+    if math.dist(line[0], line[-1]) > 1.0:
+        return line
+    ring = line[:-1]
     i = max(range(len(ring)), key=lambda n: abs(ring[n][0] - CENTRE_X))
     return ring[i:] + ring[:i + 1]
 
 
+def segments(line, step=1.5):
+    """The line in short pieces, each with whether it runs back over sugar already laid."""
+    pieces, laid, run = [], [], 0.0
+    for a, b in zip(line, line[1:]):
+        count = max(1, math.ceil(math.dist(a, b) / step))
+        for k in range(count):
+            p = (a[0] + (b[0] - a[0]) * k / count, a[1] + (b[1] - a[1]) * k / count)
+            q = (a[0] + (b[0] - a[0]) * (k + 1) / count, a[1] + (b[1] - a[1]) * (k + 1) / count)
+            mid = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+            run += math.dist(p, q)
+            # only sugar laid a few mm ago or earlier counts, not the piece just behind
+            again = any(run - at > 4 and math.dist(mid, m) < 0.8 for m, at in laid)
+            laid.append((mid, run))
+            pieces.append((p, q, again))
+    return pieces
+
+
 def build(strokes):
-    lines = walls(paths(strokes))
+    together = len(strokes) > 1  # names and finger drawings: the joined route already covers each line twice
+    lines = [side_start(l) for l in paths(strokes)]
     xs = [x for l in lines for x, _ in l]
     ys = [y for l in lines for _, y in l]
     if min(xs) < 45 or max(xs) > 165 or min(ys) < 90:
         raise ValueError("Too big for the plate: pick a smaller size")
     out, e = [], 0.0
     for points in lines:
-        out.append("G0 F%d X%.3f Y%.3f Z2.000" % (SPEED, *points[0]))
-        for a, b in zip(points, points[1:]):
-            e += math.dist(a, b) * FLOW
-            out.append("G1 X%.3f Y%.3f E%.5f" % (*b, e))
+        out.append("G0 F%d X%.3f Y%.3f Z2.000" % (TRAVEL, *points[0]))
+        for i, (a, b, again) in enumerate(segments(points)):
+            e += math.dist(a, b) * (FLOW if together else THICK * (AGAIN if again else 1))
+            out.append("G1 %sX%.3f Y%.3f E%.5f" % ("F%d " % (TRAVEL if together else SPEED) if i == 0 else "", *b, e))
     head = HEAD.format(width=max(xs) - min(xs), depth=max(ys) - min(ys), when=time.strftime("%a %d-%m-%Y %H:%M:%S"))
     return (head + "\n".join(out) + "\n" + TAIL).encode()
