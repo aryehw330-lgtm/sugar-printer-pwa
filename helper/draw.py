@@ -25,11 +25,15 @@ def in_order(strokes):
 
 
 def plan(strokes, sugar, flow, speed, centre_x, centre_y):
-    """flow is sugar units per mm, speed is mm per minute. The design's top is towards smaller Y."""
+    """flow is sugar units per mm, speed is mm per minute.
+
+    Home is the left edge, near the front of the plate. Larger Y is further back on the plate, so the
+    design's top goes towards larger Y, away from the hand holding the skewer.
+    """
     paths = []
     for stroke in strokes:
         line = LineString(stroke).simplify(0.3)
-        points = [(round(centre_x + x, 2), round(centre_y - y, 2)) for x, y in line.coords]
+        points = [(round(centre_x + x, 2), round(centre_y + y, 2)) for x, y in line.coords]
         if any(not (0 <= x <= MAX_X and 0 <= y <= MAX_Y) for x, y in points):
             raise ValueError("That goes off the plate. Pick a smaller size or move it towards the middle.")
         paths.append(points)
