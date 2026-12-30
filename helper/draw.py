@@ -11,8 +11,7 @@ TRAVEL = 3000            # mm per minute between lines
 PRIME = 3.0              # extra sugar pushed out before the first line, so it does not start dry
 RETRACT = 1.0            # pull the sugar back this much between lines, to stop drips
 CHUNK = 12               # moves per message
-SETTLE = 2.0             # seconds to wait at the start of a line, so sugar is touching before the head moves
-BESIDE = 1.8             # mm between the middles of two layers, so their edges touch
+SETTLE = 3.0             # seconds to wait at the start of a line, so sugar is touching before the head moves
 OVERLAP = 15.0           # mm a closed shape runs past its own start, so the join is not left open
 
 
@@ -44,31 +43,13 @@ def in_order(strokes):
     return out
 
 
-def beside(points, side):
-    """The same line moved over by BESIDE mm, so a second pass lies touching the first."""
-    closed = math.dist(points[0], points[-1]) <= 1.0
-    n, out = len(points), []
-    for i, (x, y) in enumerate(points):
-        before = points[i - 1] if i else (points[-2] if closed else points[0])
-        after = points[i + 1] if i < n - 1 else (points[1] if closed else points[-1])
-        dx, dy = after[0] - before[0], after[1] - before[1]
-        length = math.hypot(dx, dy) or 1.0
-        out.append((round(x - side * BESIDE * dy / length, 2), round(y + side * BESIDE * dx / length, 2)))
-    return out
-
-
 def layered(points, layers):
-    """A second layer goes right beside the first without stopping: inside a closed shape, back along an open line."""
+    """Go over a line again without stopping: round again if it is closed, back along it if not."""
     closed = len(points) > 2 and math.dist(points[0], points[-1]) <= 1.0
-    if layers < 2:
-        return overlapped(points) if closed else list(points)
-    if not closed:
-        return list(points) + beside(points, 1)[::-1]
-    first = overlapped(points)
-    area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:]))
-    inner = beside(points, 1 if area > 0 else -1)[:-1]
-    start = len(first) - len(points)  # carry on inside from where the first round stopped
-    return first + [inner[(start + i) % len(inner)] for i in range(len(inner) + 2)]
+    out = list(points)
+    for n in range(1, layers):
+        out += points[1:] if closed or n % 2 == 0 else points[::-1][1:]
+    return overlapped(out) if closed else out
 
 
 def plan(strokes, sugar, flow, speed, centre_x, centre_y, layers=1):
