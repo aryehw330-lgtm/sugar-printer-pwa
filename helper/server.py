@@ -115,10 +115,8 @@ def gcode_for(action, value):
 
 
 def print_messages(body, status):
-    if status.get("isHaveMaterial") != "1" and body.get("force") is not True:
-        raise ValueError("The printer says there is no sugar loaded")
-    if status.get("isHaveBed") != "1":
-        raise ValueError("Put the skewer in the slot first")
+    if status.get("isHaveBed") == "1":  # as in the Panda app: the skewer goes in after Print
+        raise ValueError("Take the skewer out first. Put it in after you press Print.")
     if status.get("printMode", "0") != "0":
         raise ValueError("The printer is already printing")
     cur, target = float(status.get("curTemp", 0)), float(status.get("tarTemp", 0))

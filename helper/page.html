@@ -69,7 +69,7 @@
     <canvas id="preview" width="500" height="650" style="width:100%;display:block;margin:8px 0;border:1px solid var(--line);border-radius:10px;touch-action:none"></canvas>
     <small id="hint">The dashed line is the skewer. Your lines must cross it.</small>
     <div class="two" id="drawTools" hidden><button id="btnUndo">Undo line</button><button id="btnErase">Erase all</button></div>
-    <div class="two"><button class="act" data-a="load">1. Skewer position</button><button class="act" id="btnPrint">2. Print</button></div>
+    <div class="two"><button class="act" data-a="load">Move head back</button><button class="act" id="btnPrint">Print</button></div>
     <div class="two"><button class="act" data-a="stop" style="background:#8a1c1c">Stop printing</button></div>
   </div>
 
@@ -111,7 +111,7 @@ function show() {
   const p = printers.find(p => p.sn === $('printer').value);
   $('cur').textContent = p?.curTemp ?? '–';
   $('tar').textContent = p?.tarTemp ?? '–';
-  $('sensors').textContent = p?.online ? (p.isHaveBed === '1' ? '✅ Skewer in' : '⬜ No skewer') + '   ' + (p.isHaveMaterial === '1' ? '✅ Sugar' : '⬜ Sugar not detected') : '';
+  $('sensors').textContent = p?.online ? (p.isHaveBed === '1' ? '✅ Skewer in' : '⬜ No skewer') : '';
   $('online').textContent = !p ? 'searching for the printer…' : p.online ? 'connected' : 'not answering';
   document.querySelectorAll('.act').forEach(b => b.disabled = !p?.online);
 }
@@ -211,11 +211,10 @@ async function loadDesigns() {
   preview();
 }
 $('btnPrint').onclick = async () => {
-  const empty = printers.find(p => p.sn === $('printer').value)?.isHaveMaterial !== '1';
-  if (!confirm(empty ? 'The printer says there is NO SUGAR. Print anyway? Hands clear.' : 'Start printing? Sugar is hot: hands clear.')) return;
+  if (!confirm('Start printing? Sugar is hot: hands clear.')) return;
   try {
-    await api('/print', { method: 'POST', body: JSON.stringify({ sn: $('printer').value, design: spec(), size: Number($('size').value), force: empty }) });
-    $('msg').textContent = 'Sent to the printer';
+    await api('/print', { method: 'POST', body: JSON.stringify({ sn: $('printer').value, design: spec(), size: Number($('size').value) }) });
+    alert('Sent. Now put the skewer in, and keep your hand clear of the head.');
   } catch (e) { alert(e.message); }
 };
 setInterval(() => loadDesigns().catch(() => {}), 1000);
