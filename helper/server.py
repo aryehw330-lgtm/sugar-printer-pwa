@@ -79,6 +79,8 @@ def listen():
             msg = json.loads(data.decode("utf-8", "replace"))
             if msg.get("cmd") == "HOST" and ip != my_address():
                 send({"cmd": "SN"}, ip)
+            if msg.get("cmd") not in ("HOST", "SN", "Beat"):  # download and print messages, for troubleshooting
+                print(time.strftime("%H:%M:%S"), "printer says", str(msg)[:300], flush=True)
             sn = msg.get("sn")
             if msg.get("cmd") in ("SN", "Beat") and sn:
                 with lock:
@@ -159,6 +161,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, f.read(), "text/html; charset=utf-8")
         if self.path.startswith("/static/"):  # the printer fetches its print file here, without the PIN
             data = files.get(self.path[len("/static/"):])
+            print(time.strftime("%H:%M:%S"), self.client_address[0], "fetched", self.path, len(data or b""), "bytes", flush=True)
             return self.reply(200, data, "application/octet-stream") if data else self.reply(404, {"error": "Not found"})
         if self.path == "/designs":
             return self.reply(200, list(designs.BUILT_IN))
