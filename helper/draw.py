@@ -10,8 +10,7 @@ MAX_X, MAX_Y = 170, 130   # MAX_Y is how far the plate may come forward from hom
 TRAVEL = 3000            # mm per minute between lines
 PRIME = 3.0              # extra sugar pushed out before the first line, so it does not start dry
 RETRACT = 1.0            # pull the sugar back this much between lines, to stop drips
-CHUNK = 36               # moves per message: few messages, so the head rarely has to wait
-EARLY = 0.4              # send the next message this many seconds before this one runs out, so motion never stops
+CHUNK = 12               # moves per message; bigger ones made the printer drop moves and scramble the picture
 SETTLE = 2.0             # seconds to wait at the start of a line, so sugar is touching before the head moves
 OVERLAP = 15.0           # mm a closed shape runs past its own start, so the join is not left open
 
@@ -137,7 +136,7 @@ def plan(strokes, sugar, flow, speed, centre_x, centre_y, layers=1):
     """
     paths = []
     for stroke in strokes:
-        line = LineString(stroke).simplify(0.3)
+        line = LineString(stroke).simplify(0.4)
         points = [(round(centre_x + x, 2), round(centre_y + y, 2)) for x, y in line.coords]
         if any(not (0 <= x <= MAX_X and 0 <= y <= MAX_Y) for x, y in points):
             raise ValueError("That goes off the plate. Pick a smaller size or move it towards the middle.")
@@ -181,7 +180,7 @@ def plan(strokes, sugar, flow, speed, centre_x, centre_y, layers=1):
     chunks = [(["G28 X0 Y0"], 7.0)]
     for i in range(0, len(moves), CHUNK):
         part = moves[i:i + CHUNK]
-        chunks.append((["G91", "M83", *[g for g, _ in part], "G90", "M82"], max(sum(s for _, s in part) - (EARLY if i == 0 else 0), 0.5)))
+        chunks.append((["G91", "M83", *[g for g, _ in part], "G90", "M82"], sum(s for _, s in part) * 1.1 + 0.08 * len(part)))
     # Finish with the plate out, the same move as "Plate out for skewer", to lift the candy off and load a stick.
     chunks.append((["G28 X0 Y0", "G28 Y0 F2000", "G1 Y95 F2500"], 8.0))
     return chunks
