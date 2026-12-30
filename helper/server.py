@@ -7,6 +7,7 @@ import json
 import os
 import secrets
 import socket
+import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -241,6 +242,15 @@ def save_event(body):
         json.dump({"designs": chosen, "size": size}, f)
 
 
+def guest_address():
+    """The iPad's address by the computer's name, which stays the same on every Wi-Fi."""
+    try:
+        name = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True, timeout=5).stdout.strip()
+    except OSError:
+        name = ""
+    return f"http://{name + '.local' if name else my_address()}:{WEB_PORT}/guest"
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -282,7 +292,7 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 found = [{"sn": sn, "number": machine_number(sn), "online": time.time() - p["seen"] < 10, **p["status"]}
                          for sn, p in sorted(printers.items())]
-            return self.reply(200, {"printers": found})
+            return self.reply(200, {"printers": found, "guest": guest_address()})
         self.reply(404, {"error": "Not found"})
 
     def do_POST(self):
@@ -342,7 +352,7 @@ if __name__ == "__main__":
     web = ThreadingHTTPServer(("0.0.0.0", WEB_PORT), Handler)
     threading.Thread(target=listen, daemon=True).start()
     threading.Thread(target=search, daemon=True).start()
-    print(f"\n  Admin (computer):  http://{my_address()}:{WEB_PORT}/admin\n  Guests (iPad):     http://{my_address()}:{WEB_PORT}/guest\n  PIN: {PIN}\n\n"
+    print(f"\n  Admin (computer):  http://{my_address()}:{WEB_PORT}/admin\n  Guests (iPad):     {guest_address()}\n  PIN: {PIN}\n\n"
           "  Keep this window open. Press Control-C to stop.\n", flush=True)
     try:
         web.serve_forever()

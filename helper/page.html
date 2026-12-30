@@ -106,7 +106,26 @@
     <div class="two" style="margin-bottom:10px"><button class="quiet" id="btnAll">Tick all</button><button class="quiet" id="btnNone">Untick all</button></div>
     <div id="eventGrid"></div>
     <p id="eventNote" style="text-align:center"></p>
+    <p><small>On the iPad, open:</small><br><b id="guestAddress"></b></p>
     <p><a href="/guest" style="color:var(--accent)">Open the guest screen →</a></p>
+  </details>
+
+  <details class="card" id="wifi">
+    <summary>📶 Put a printer on this Wi-Fi</summary>
+    <p><small>Do this at each new place, one printer at a time. Turn the printer on and keep it near this computer. Use the same Wi-Fi as this computer.</small></p>
+    <p id="wifiCannot" hidden>This only works on the computer itself, in Chrome: <a href="http://127.0.0.1:8765/admin" style="color:var(--accent)">http://127.0.0.1:8765/admin</a></p>
+    <div id="wifiSteps">
+      <button id="btnFind">1. Find the printer</button>
+      <div id="wifiForm" hidden>
+        <p><small>2. The Wi-Fi name, exactly as written</small></p>
+        <input id="ssid" list="networks" autocapitalize="none" autocomplete="off" placeholder="Wi-Fi name"><datalist id="networks"></datalist>
+        <p><small>Its password</small></p>
+        <input id="wifiPass" type="password" autocomplete="off" placeholder="Wi-Fi password">
+        <p><label><input type="checkbox" id="showPass" style="width:auto"> Show password</label></p>
+        <button id="btnSendWifi">3. Connect the printer</button>
+      </div>
+    </div>
+    <p id="wifiNote" style="text-align:center"></p>
   </details>
 
   <details class="card">
@@ -154,7 +173,8 @@ let printers = [], kind = 'design', design = 'Heart', size = 120, wasPrinting = 
 async function refresh() {
   if (!pin) return;
   try {
-    printers = (await api('/status')).printers;
+    const status = await api('/status');
+    printers = status.printers; $('guestAddress').textContent = status.guest || '';
     $('login').hidden = true; $('app').hidden = false;
     const chosen = $('printer').value;
     printers.sort((a, b) => a.number - b.number);
@@ -338,6 +358,51 @@ async function loadDesigns() {
     }
   } finally { loading = false; }
 }
+
+// A printer learns a new Wi-Fi over Bluetooth, with the same messages the Panda app sends.
+let ble = null, bleText = '';
+const wifiNote = t => $('wifiNote').textContent = t;
+$('wifiCannot').hidden = !!navigator.bluetooth; $('wifiSteps').hidden = !navigator.bluetooth;
+function fromPrinter(data) {
+  if (Array.isArray(data.scan)) $('networks').replaceChildren(...data.scan.map(n => new Option(typeof n === 'string' ? n : n.ssid || n.name || '')));
+  if (data.ssid && !$('ssid').value) $('ssid').value = data.ssid;
+  if (!('response' in data)) return;
+  $('btnSendWifi').disabled = false;
+  wifiNote(data.response ? '✅ The printer joined. It is restarting: wait about a minute until it shows at the top.' : '❌ It could not join. Check the name and password, then try again.');
+  if (data.response) $('wifiPass').value = '';
+}
+// long answers arrive in pieces
+function heard(value) {
+  bleText += new TextDecoder().decode(value);
+  try { const data = JSON.parse(bleText); bleText = ''; fromPrinter(data); }
+  catch (e) { if (bleText.length > 4000 || !bleText.startsWith('{')) bleText = ''; }
+}
+$('btnFind').onclick = async () => {
+  try {
+    const device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'SYE' }], optionalServices: [0xfa86] });
+    wifiNote('Connecting…');
+    const service = await (await device.gatt.connect()).getPrimaryService(0xfa86);
+    ble = await service.getCharacteristic(0xea01);
+    bleText = '';
+    ble.addEventListener('characteristicvaluechanged', e => heard(e.target.value));
+    await ble.startNotifications();
+    $('wifiForm').hidden = false; $('btnSendWifi').disabled = false;
+    wifiNote(`Found ${device.name}`);
+    const first = new TextDecoder().decode(await ble.readValue());
+    try { fromPrinter(JSON.parse(first)); } catch (e) { }
+  } catch (e) { wifiNote(e.name === 'NotFoundError' ? 'No printer chosen. Is it on and close by?' : 'Bluetooth: ' + e.message); }
+};
+$('showPass').onchange = () => $('wifiPass').type = $('showPass').checked ? 'text' : 'password';
+$('btnSendWifi').onclick = async () => {
+  const ssid = $('ssid').value.trim(), passwd = $('wifiPass').value;
+  if (!ssid || !passwd) return wifiNote('Fill in the Wi-Fi name and password');
+  try {
+    $('btnSendWifi').disabled = true; bleText = '';
+    wifiNote('Sending… this can take half a minute.');
+    await ble.writeValueWithResponse(new TextEncoder().encode(JSON.stringify({ cmd: 'wifi', ssid, passwd })));
+    setTimeout(() => { if ($('btnSendWifi').disabled) { $('btnSendWifi').disabled = false; wifiNote('No answer yet. If the printer does not show at the top in a minute, try again.'); } }, 30000);
+  } catch (e) { $('btnSendWifi').disabled = false; wifiNote('Bluetooth: ' + e.message + '. Tap “Find the printer” again.'); }
+};
 
 // What guests can pick at this event. Saved on the Mac, so the tablet follows along.
 let eventSize = 100, ticked = new Set(), eventBuilt = false;
