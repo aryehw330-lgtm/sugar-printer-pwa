@@ -6,7 +6,7 @@ import math
 
 from shapely.geometry import LineString
 
-MAX_X, MAX_Y = 120, 20   # MAX_Y is how far the plate may come forward from home: short until measured
+MAX_X, MAX_Y = 140, 20   # MAX_Y is how far the plate may come forward from home: short until measured
 TRAVEL = 3000            # mm per minute between lines
 RETRACT = 1.0            # pull the sugar back this much between lines, to stop drips
 CHUNK = 12               # moves per message
