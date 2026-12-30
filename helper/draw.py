@@ -11,7 +11,7 @@ TRAVEL = 3000            # mm per minute between lines
 PRIME = 3.0              # extra sugar pushed out before the first line, so it does not start dry
 RETRACT = 1.0            # pull the sugar back this much between lines, to stop drips
 CHUNK = 12               # moves per message
-SETTLE = 3.0             # seconds to wait at the start of a line, so sugar is touching before the head moves
+SETTLE = 2.0             # seconds to wait at the start of a line, so sugar is touching before the head moves
 OVERLAP = 15.0           # mm a closed shape runs past its own start, so the join is not left open
 
 
