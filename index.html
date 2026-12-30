@@ -45,6 +45,15 @@
 </div>
 
 <div class="card">
+  <b>Temperature</b> <small>(untested on the printer)</small>
+  <input id="temp" type="number" inputmode="numeric" min="0" max="180" placeholder="°C, use the number on your sugar bag (max 180)">
+  <button id="btnHeat" class="needsConn" disabled>Set temperature</button>
+  <button id="btnCool" class="needsConn" disabled>Heat off</button>
+  <button id="btnTemp" class="needsConn" disabled>Read temperature</button>
+  <div><small>Replies show in the Log. If Bluetooth drops, the heater may stay on. Use the printer's power switch.</small></div>
+</div>
+
+<div class="card">
   <b>3. Send to printer</b>
   <input id="payload" placeholder="Hex bytes like 1B 40 0A, or text">
   <div class="row">
@@ -77,7 +86,9 @@ let dev, server, port, writer, writeChar, mode = null;
 let charList = [];
 
 function setStatus(t) { $('status').innerHTML = '<small>' + t + '</small>'; }
-function connected(on) { $('btnDisc').disabled = !on; $('btnSend').disabled = !on; }
+function connected(on) { $('btnDisc').disabled = !on; $('btnSend').disabled = !on; document.querySelectorAll('.needsConn').forEach(b => b.disabled = !on); }
+const onReply = ev => log('◀ ' + hex(ev.target.value) + '  "' + new TextDecoder().decode(ev.target.value) + '"');
+const gcodeBytes = line => new TextEncoder().encode(JSON.stringify({ sn: 'ALL', cmd: 'Gcode', gcode: [line] }));
 
 $('btnBle').onclick = async () => {
   if (!navigator.bluetooth) return log('This browser has no Web Bluetooth. Use Chrome on Android/Mac/Windows.');
@@ -106,6 +117,9 @@ $('btnBle').onclick = async () => {
     writeChar = charList.find(c => c.properties.write || c.properties.writeWithoutResponse) || null;
     if (writeChar) $('chars').value = charList.indexOf(writeChar);
     setStatus('Connected: ' + (dev.name || dev.id)); connected(true);
+    for (const c of charList.filter(c => c.properties.notify || c.properties.indicate)) { // show the printer's replies
+      try { await c.startNotifications(); c.addEventListener('characteristicvaluechanged', onReply); } catch (e) { log('Listen: ' + e.message); }
+    }
     if (!charList.length) log('No readable services found. The printer may use a service not in my guess list. Copy the log to Claude.');
   } catch (e) { log('Bluetooth: ' + e.message); }
 };
@@ -131,7 +145,7 @@ const selChar = () => charList[+$('chars').value];
 $('btnRead').onclick = async () => { try { const v = await selChar().readValue(); log('◀ ' + hex(v) + '  "' + new TextDecoder().decode(v) + '"'); } catch (e) { log('Read: ' + e.message); } };
 $('btnNotify').onclick = async () => {
   try { const c = selChar(); await c.startNotifications();
-    c.addEventListener('characteristicvaluechanged', ev => log('◀ ' + hex(ev.target.value) + '  "' + new TextDecoder().decode(ev.target.value) + '"'));
+    c.addEventListener('characteristicvaluechanged', onReply);
     log('Listening on ' + c.uuid); } catch (e) { log('Listen: ' + e.message); }
 };
 
@@ -141,23 +155,41 @@ $('btnSend').onclick = async () => {
     const raw = $('payload').value;
     if ($('mode').value === 'gcode') {
       // Panda's own message format, e.g. M105 asks the printer for its temperature
-      bytes = new TextEncoder().encode(JSON.stringify({ sn: 'ALL', cmd: 'Gcode', gcode: [raw.trim()] }));
+      bytes = gcodeBytes(raw.trim());
     } else if ($('mode').value === 'hex') {
       const clean = raw.replace(/0x/gi,'').replace(/[^0-9a-f]/gi,'');
       if (clean.length % 2) return log('Hex needs pairs of digits.');
       bytes = Uint8Array.from(clean.match(/../g) || [], h => parseInt(h,16));
     } else bytes = new TextEncoder().encode(raw);
     if ($('eol').value) bytes = Uint8Array.from([...bytes, ...new TextEncoder().encode($('eol').value.replace('\\n','\n').replace('\\r','\r'))]);
+    await sendBytes(bytes, selChar());
+  } catch (e) { log('Send: ' + e.message); }
+};
+
+let queue = Promise.resolve(); // one message at a time, so chunks never mix
+function sendBytes(bytes, c) {
+  const job = queue.then(async () => {
     if (mode === 'ble') {
-      const c = selChar();
+      if (!c || !(c.properties.write || c.properties.writeWithoutResponse)) throw new Error('No writable channel found');
       for (let i = 0; i < bytes.length; i += 20) { // 20-byte chunks are safe for default MTU
         const part = bytes.slice(i, i + 20);
         if (c.properties.writeWithoutResponse) await c.writeValueWithoutResponse(part); else await c.writeValue(part);
       }
     } else if (mode === 'serial') await writer.write(bytes);
-    log('▶ ' + hex(bytes));
-  } catch (e) { log('Send: ' + e.message); }
+    log('▶ ' + hex(bytes) + '  "' + new TextDecoder().decode(bytes) + '"');
+  });
+  queue = job.catch(() => {});
+  return job;
+}
+const gcode = async line => { try { await sendBytes(gcodeBytes(line), writeChar); } catch (e) { log('Send: ' + e.message); } };
+
+$('btnHeat').onclick = () => {
+  const t = Number($('temp').value);
+  if (!Number.isInteger(t) || t < 1 || t > 180) return log('Enter a whole number from 1 to 180.');
+  gcode('M104 T0 S' + t);
 };
+$('btnCool').onclick = () => gcode('M104 T0 S0');
+$('btnTemp').onclick = () => gcode('M105');
 
 $('btnClear').onclick = () => logEl.textContent = '';
 $('btnCopy').onclick = () => navigator.clipboard.writeText(logEl.textContent).then(() => log('Log copied'));
