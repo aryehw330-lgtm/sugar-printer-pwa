@@ -11,7 +11,7 @@ import draw
 
 FLOW = 0.2046        # sugar units per mm, as in the app's file
 TRAVEL = 3000        # mm per minute when not drawing
-SPEED = TRAVEL // 2  # half the app's speed with twice the sugar: one thick line, the same sugar per second
+SPEED = 1200         # a bit under half the app's speed, with twice the sugar per mm: one thick line
 THICK = 2 * FLOW     # sugar per mm, in place of the app's two passes side by side
 AGAIN = 0.25         # share of that where the line runs back over itself
 CENTRE_X = 101.0     # plate position of the middle of a design: on the skewer, judged from a photo of a real heart
