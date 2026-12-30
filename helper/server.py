@@ -114,6 +114,13 @@ def gcode_for(action, value):
     raise ValueError("Unknown action")
 
 
+SAMPLE = os.path.join(HERE, "panda-test.stl")  # Panda's own file, kept on this Mac only, to compare with ours
+
+
+def is_sample(design):
+    return (design or {}).get("name") == "Panda test" and os.path.exists(SAMPLE)
+
+
 def print_messages(body, status):
     if status.get("isHaveBed") != "1":  # the Panda app only sends a print once the skewer is in
         raise ValueError("Put the skewer in first")
@@ -122,13 +129,18 @@ def print_messages(body, status):
     cur, target = float(status.get("curTemp", 0)), float(status.get("tarTemp", 0))
     if target < 60 or abs(cur - target) > 5:
         raise ValueError("Not warmed up yet")
-    polygons = designs.shape(body.get("design") or {}, body.get("size"))
-    if len(polygons) != 1:
-        raise ValueError("Some lines don't touch: the sugar would fall apart")
-    if not polygons[0].bounds[0] < 0 < polygons[0].bounds[2]:
-        raise ValueError("The design doesn't cross the skewer (dashed line)")
+    if is_sample(body.get("design")):
+        with open(SAMPLE, "rb") as f:
+            data = f.read()
+    else:
+        polygons = designs.shape(body.get("design") or {}, body.get("size"))
+        if len(polygons) != 1:
+            raise ValueError("Some lines don't touch: the sugar would fall apart")
+        if not polygons[0].bounds[0] < 0 < polygons[0].bounds[2]:
+            raise ValueError("The design doesn't cross the skewer (dashed line)")
+        data = designs.stl(polygons)
     name = secrets.token_hex(8) + ".gcode"  # Panda's name for it; the content is a 3D model
-    files[name] = designs.stl(polygons)
+    files[name] = data
     url = f"http://{my_address()}:{WEB_PORT}/static/{name}"
     return [{"sn": "ALL", "cmd": "CheckPrint"}, {"sn": "ALL", "cmd": "StartPrint", "url": url, "md5sum": "panda3d"}]
 
@@ -162,7 +174,7 @@ class Handler(BaseHTTPRequestHandler):
             print(time.strftime("%H:%M:%S"), self.client_address[0], "fetched", self.path, len(data or b""), "bytes", flush=True)
             return self.reply(200, data, "application/octet-stream") if data else self.reply(404, {"error": "Not found"})
         if self.path == "/designs":
-            return self.reply(200, list(designs.BUILT_IN))
+            return self.reply(200, list(designs.BUILT_IN) + (["Panda test"] if os.path.exists(SAMPLE) else []))
         if self.path == "/status":
             if not self.allowed():
                 return
@@ -177,6 +189,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 500_000)))
+            if self.path == "/preview" and is_sample(body):
+                return self.reply(200, {"rings": [], "pieces": 1})
             if self.path == "/preview":
                 polygons = designs.shape(body, body.get("size"))
                 return self.reply(200, {"rings": designs.outline(polygons), "pieces": len(polygons)})
