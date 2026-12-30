@@ -52,6 +52,81 @@ def layered(points, layers):
     return overlapped(out) if closed else out
 
 
+def one_line(strokes, step=1.5, touch=0.9):
+    """One unbroken route over every line of a design, travelling only along lines it draws.
+
+    Each piece of line is covered exactly twice (which gives the two layers), carrying on as
+    straight as it can at every crossing, and ending where it began.
+    """
+    nodes, edges = [], set()
+
+    def node(p):
+        for i, q in enumerate(nodes):
+            if math.dist(p, q) <= touch:
+                return i
+        nodes.append(p)
+        return len(nodes) - 1
+
+    for stroke in strokes:
+        last = node(stroke[0])
+        for a, b in zip(stroke, stroke[1:]):
+            count = max(1, math.ceil(math.dist(a, b) / step))
+            for k in range(1, count + 1):
+                here = node((a[0] + (b[0] - a[0]) * k / count, a[1] + (b[1] - a[1]) * k / count))
+                if here != last:
+                    edges.add((min(here, last), max(here, last)))
+                    last = here
+
+    # Lines that only nearly touch get a tiny bridge, so there is a way across.
+    parent = list(range(len(nodes)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for a, b in edges:
+        parent[root(a)] = root(b)
+    while len({root(i) for i in range(len(nodes))}) > 1:
+        main = root(0)
+        a, b = min(((i, j) for i in range(len(nodes)) if root(i) == main
+                    for j in range(len(nodes)) if root(j) != main),
+                   key=lambda e: math.dist(nodes[e[0]], nodes[e[1]]))
+        edges.add((min(a, b), max(a, b)))
+        parent[root(b)] = main
+
+    ways = {}
+    for a, b in edges:
+        for _ in range(2):
+            ways.setdefault(a, []).append(b)
+            ways.setdefault(b, []).append(a)
+
+    def turn(before, here, after):
+        if before is None:
+            return 0.0
+        if after == before:
+            return 4.0  # doubling straight back is the last choice
+        x1, y1 = nodes[here][0] - nodes[before][0], nodes[here][1] - nodes[before][1]
+        x2, y2 = nodes[after][0] - nodes[here][0], nodes[after][1] - nodes[here][1]
+        return abs(math.atan2(x1 * y2 - y1 * x2, x1 * x2 + y1 * y2))
+
+    start = min(ways, key=lambda i: math.hypot(*nodes[i]))
+    stack, route = [start], []
+    while stack:
+        here = stack[-1]
+        if ways[here]:
+            before = stack[-2] if len(stack) > 1 else None
+            after = min(ways[here], key=lambda n: turn(before, here, n))
+            ways[here].remove(after)
+            ways[after].remove(here)
+            stack.append(after)
+        else:
+            route.append(stack.pop())
+    line = LineString([nodes[i] for i in route[::-1]]).simplify(0.25)
+    return [(round(x, 2), round(y, 2)) for x, y in line.coords]
+
+
 def plan(strokes, sugar, flow, speed, centre_x, centre_y, layers=1):
     """flow is sugar units per mm, speed is mm per minute.
 
@@ -80,6 +155,11 @@ def plan(strokes, sugar, flow, speed, centre_x, centre_y, layers=1):
     def feed(amount):
         moves.append((f"G1 F250 E{amount:.3f}", abs(amount) / 250 * 60))
 
+    if len(paths) > 1:
+        # Never lift between lines: join them all. The route already covers everything twice.
+        local = [[(x - centre_x, y - centre_y) for x, y in p] for p in paths]
+        paths = [[(round(centre_x + x, 2), round(centre_y + y, 2)) for x, y in one_line(local)]]
+        layers = 1
     for number, points in enumerate(in_order(paths)):
         go(points[0], "G0", TRAVEL)
         if sugar:
