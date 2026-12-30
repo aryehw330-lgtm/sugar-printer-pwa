@@ -230,7 +230,91 @@ def _diamond():
              (0, -30), (0, 8), (-9, 26), (0, 8), (9, 26)]]
 
 
-BUILT_IN = {"Star of David": _star_of_david, "Menorah": _menorah, "Dreidel": _dreidel, "Star": _star,
+def _turn(points, degrees):
+    a = math.radians(degrees)
+    return [(x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)) for x, y in points]
+
+
+def _clover():
+    leaf = smooth([(0, 0), (9, 9), (15, 22), (8, 29), (0, 23), (-8, 29), (-15, 22), (-9, 9), (0, 0)])
+    stem = [(0, 0), (0, -36)]
+    return [leaf + _turn(leaf, 90)[1:] + _turn(leaf, -90)[1:] + stem[1:]]
+
+
+def _cherries():
+    left = _arc(-15, -16, 15, 15, 0, 360)
+    right = _arc(15, -16, 15, 15, 180, 540)
+    up = _arc(15, -16, 15, 15, 180, 90, 16)
+    leaf = smooth([(0, 26), (7, 34), (17, 34), (10, 27), (0, 26)])
+    return [left + right[1:] + up[1:] + smooth([(15, -1), (10, 13), (0, 26)])[1:] + leaf[1:]
+            + smooth([(0, 26), (-10, 13), (-15, -1)])[1:] + smooth([(-15, -1), (-10, 13), (0, 26)])[1:] + [(0, -16)]]
+
+
+def _mushroom():
+    cap = smooth([(0, -2), (-30, -2), (-27, 16), (-15, 28), (0, 32), (15, 28), (27, 16), (30, -2), (0, -2)])
+    stem = smooth([(0, -2), (-10, -2), (-13, -22), (-10, -32), (0, -33), (10, -32), (13, -22), (10, -2), (0, -2)])
+    spot = _arc(-13, 13, 6, 6, 0, 360, 24)
+    across = [(-7, 13), (7, 13)]
+    other = _arc(13, 13, 6, 6, 180, 540, 24)
+    return [cap + stem[1:] + [(0, 13)] + across[:1] + spot[1:] + across[1:] + other[1:] + [(0, 13), (0, 32)]]
+
+
+def _cupcake():
+    cup = [(0, -32), (-17, -32), (-23, -6), (0, -6)]
+    icing = smooth([(0, -6), (-26, -5), (-27, 6), (-16, 9), (-19, 18), (-9, 24), (0, 23),
+                    (9, 24), (19, 18), (16, 9), (27, 6), (26, -5), (0, -6)])
+    cherry = _arc(0, 29, 6, 6, 270, 630, 24)
+    other = [(0, -6), (23, -6), (17, -32), (0, -32)]
+    return [cup + icing[1:] + other[1:] + [(0, 23)] + cherry[1:]]
+
+
+def _umbrella():
+    top = smooth([(0, 34), (18, 29), (30, 16), (34, 0)])
+    scallops = smooth([(34, 0), (26, 7), (17, 0)]) + smooth([(17, 0), (8, 7), (0, 0)])[1:]
+    half = top + scallops[1:]
+    handle = [(0, 0), (0, -28)]
+    hook = smooth([(0, -28), (3, -35), (10, -34), (12, -27)])
+    return [half + [(0, 34)] + _flip(half)[1:] + [(0, 34), (0, 0)] + handle[1:] + hook[1:]]
+
+
+def _tulip():
+    cup = smooth([(0, 2), (-16, 8), (-19, 22), (-17, 34)]) + [(-8, 24), (0, 36), (8, 24), (17, 34)]
+    cup += smooth([(17, 34), (19, 22), (16, 8), (0, 2)])[1:]
+    leaf = smooth([(0, -24), (12, -20), (22, -5), (10, -8), (0, -24)])
+    return [cup + [(0, -24)] + leaf[1:] + _flip(leaf)[1:] + [(0, -38)]]
+
+
+def _strawberry():
+    right = smooth([(0, 18), (16, 22), (27, 12), (24, -6), (12, -24), (0, -33)])
+    crown = [(0, 18), (-6, 26), (-18, 27), (-9, 31), (-7, 39), (0, 31), (7, 39), (9, 31), (18, 27), (6, 26), (0, 18)]
+    return [right + _flip(right)[::-1][1:] + crown[1:] + [(0, -33)]]
+
+
+def _ghost():
+    right = smooth([(0, 33), (16, 28), (23, 12), (25, -28)]) + smooth([(25, -28), (17, -20), (9, -28), (0, -20)])[1:]
+    eye = smooth([(0, 9), (5, 16), (12, 14), (12, 6), (5, 4), (0, 9)])
+    mouth = _arc(0, -5, 6, 6, 90, 450, 24)
+    return [right + _flip(right)[::-1][1:] + [(0, 9)] + eye[1:] + _flip(eye)[1:] + [(0, 1)] + mouth[1:] + [(0, -20)]]
+
+
+def _ice_pop():
+    right = smooth([(0, 36), (14, 32), (19, 20), (19, -18)]) + [(16, -24), (0, -24)]
+    stripe = smooth([(-19, 2), (-9, 8), (0, 2), (9, -4), (19, 2)])
+    return [right + _flip(right)[::-1][1:] + [(0, 2)] + smooth([(0, 2), (-9, 8), (-19, 2)])[1:]
+            + stripe[1:] + smooth([(19, 2), (9, -4), (0, 2)])[1:] + [(0, -38)]]
+
+
+def _candle():
+    body = [(0, -36), (-13, -36), (-13, 8), (13, 8), (13, -36), (0, -36)]
+    flame = smooth([(0, 15), (-9, 23), (-5, 32), (0, 40), (5, 32), (9, 23), (0, 15)])
+    stripes = [(0, -36), (13, -22), (-13, -8), (13, 6), (0, 8)]
+    return [body + stripes[1:] + [(0, 15)] + flame[1:]]
+
+
+BUILT_IN = {"Clover": _clover, "Cherries": _cherries, "Mushroom": _mushroom, "Cupcake": _cupcake,
+            "Umbrella": _umbrella, "Tulip": _tulip, "Strawberry": _strawberry, "Ghost": _ghost, "Ice pop": _ice_pop,
+            "Candle": _candle,
+            "Star of David": _star_of_david, "Menorah": _menorah, "Dreidel": _dreidel, "Star": _star,
             "Balloon": _balloon, "Ice cream": _ice_cream, "Rabbit": _rabbit, "Apple": _apple, "Tree": _tree,
             "Rocket": _rocket, "Moon": _moon, "Sun": _sun, "Diamond": _diamond,
             "Face": _face, "Test line": lambda: [[(-30, 0), (30, 0)]], "Full line": lambda: [[(-75, 0), (75, 0)]], "Heart":lambda: [heart(2.0)], "Double heart": _double_heart, "Star ring": _star_ring,

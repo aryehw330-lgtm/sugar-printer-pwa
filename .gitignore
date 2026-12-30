@@ -2,3 +2,5 @@ helper/pin.txt
 helper/venv/
 helper/__pycache__/
 helper/panda-test.stl
+helper/event.json
+helper/machines.json

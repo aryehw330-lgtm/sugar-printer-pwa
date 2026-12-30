@@ -33,6 +33,10 @@
   #gallery button { background:var(--card); color:var(--fg); border:2px solid var(--line); padding:6px 4px; font-size:13px; }
   #gallery button.on { border-color:var(--accent); background:var(--soft); }
   #gallery canvas { width:100%; display:block; }
+  #eventGrid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  #eventGrid button { background:var(--card); color:var(--fg); border:2px solid var(--line); padding:4px 2px; font-size:12px; opacity:.45; }
+  #eventGrid button.on { opacity:1; border-color:var(--accent); background:var(--soft); }
+  #eventGrid canvas { width:100%; display:block; }
   #preview { width:100%; display:block; margin:8px 0; border:1px solid var(--line); border-radius:10px; }
   #bar { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid var(--line); padding:10px 14px calc(10px + env(safe-area-inset-bottom)); }
   #bar > div { max-width:612px; margin:0 auto; display:flex; gap:8px; }
@@ -59,6 +63,12 @@
     <button id="btnWarm" class="act" hidden>Warm up</button>
   </div>
 
+  <select id="printer" hidden></select>
+  <div id="machines" hidden>
+    <div class="row" id="tiles" style="margin-bottom:6px"></div>
+    <p style="text-align:center;margin:0 0 12px"><small>Tap a machine to control it. </small><button class="act quiet" data-a="load" style="width:auto;padding:6px 10px;font-size:14px">Which one is it? Move its plate</button></p>
+  </div>
+
   <div class="row" id="tabs">
     <button class="quiet on" data-kind="design">Pictures</button>
     <button class="quiet" data-kind="text">A name</button>
@@ -83,9 +93,24 @@
 
   <div id="msg"></div>
 
+  <details class="card" id="event">
+    <summary>🎉 Guest screen: pick designs and size</summary>
+    <p><small>Candy size for guests</small></p>
+    <div class="row" id="eventSizes">
+      <button class="quiet" data-size="60">6 cm</button>
+      <button class="quiet" data-size="80">8 cm</button>
+      <button class="quiet" data-size="100">10 cm</button>
+      <button class="quiet" data-size="120">12 cm</button>
+    </div>
+    <p><small>Guests see only the ticked pictures</small></p>
+    <div class="two" style="margin-bottom:10px"><button class="quiet" id="btnAll">Tick all</button><button class="quiet" id="btnNone">Untick all</button></div>
+    <div id="eventGrid"></div>
+    <p id="eventNote" style="text-align:center"></p>
+    <p><a href="/guest" style="color:var(--accent)">Open the guest screen →</a></p>
+  </details>
+
   <details class="card">
     <summary>⚙️ Setup: heat, sugar, moving</summary>
-    <select id="printer"></select>
     <p><small>Now <span id="cur">–</span>°C · target <span id="tar">–</span>°C</small></p>
     <div class="two"><input id="temp" type="number" inputmode="numeric" min="1" max="180" value="105"><button id="btnHeat" class="act">Set heat</button></div>
     <div class="two"><button class="act quiet" data-a="heat_off">Heat off</button><button class="act quiet" data-a="load">Plate out</button></div>
@@ -125,15 +150,26 @@ async function api(path, options = {}) {
   return data;
 }
 
-let printers = [], kind = 'design', design = 'Heart', size = 120, wasPrinting = false, doneAt = 0;
+let printers = [], kind = 'design', design = 'Heart', size = 120, wasPrinting = {}, doneAt = {};  // kept for each machine
 async function refresh() {
   if (!pin) return;
   try {
     printers = (await api('/status')).printers;
     $('login').hidden = true; $('app').hidden = false;
     const chosen = $('printer').value;
-    $('printer').replaceChildren(...printers.map(p => new Option(p.sn, p.sn)));
+    printers.sort((a, b) => a.number - b.number);
+    // with two printers, the list shows what each one is doing; every button works the chosen one
+    const label = p => `Printer ${p.number} · ` + (!p.online ? 'not answering' : p.printMode === '1' ? 'printing' : `${Math.round(p.curTemp)}°`);
+    if (document.activeElement !== $('printer')) $('printer').replaceChildren(...printers.map(p => new Option(label(p), p.sn)));
     if (printers.some(p => p.sn === chosen)) $('printer').value = chosen;
+    $('machines').hidden = printers.length < 2;
+    $('tiles').replaceChildren(...printers.map(p => {
+      const b = document.createElement('button');
+      b.className = p.sn === $('printer').value ? 'on' : 'quiet';
+      b.textContent = label(p).replace('Printer', 'Machine');
+      b.onclick = () => { $('printer').value = p.sn; for (const o of $('tiles').children) o.className = o === b ? 'on' : 'quiet'; show(); };
+      return b;
+    }));
     show();
   } catch (e) {
     if (e.status === 403) { pin = ''; $('login').hidden = false; $('app').hidden = true; alert('Wrong PIN'); }
@@ -153,11 +189,13 @@ function show() {
   if (!p?.online) return state('#999', p ? 'Printer is not answering' : 'Looking for the printer…');
   $('stick').textContent = p.isHaveBed === '1' ? '✅ The printer feels a stick' : '⬜ The printer does not feel a stick yet';
   const printing = p.printMode === '1', cur = Number(p.curTemp), tar = Number(p.tarTemp);
-  if (wasPrinting && !printing) doneAt = Date.now();
-  wasPrinting = printing;
+  for (const q of printers) {
+    if (wasPrinting[q.sn] && q.printMode !== '1') doneAt[q.sn] = Date.now();
+    wasPrinting[q.sn] = q.printMode === '1';
+  }
   const ready = !printing && tar >= 60 && Math.abs(cur - tar) <= 5;
   $('btnDraw').disabled = $('btnGo').disabled = !ready;
-  const wait = Math.ceil(60 - (Date.now() - doneAt) / 1000);
+  const wait = Math.ceil(60 - (Date.now() - (doneAt[p.sn] || 0)) / 1000);
   if (printing) state('#2f6fed', 'Printing… keep hands clear');
   else if (wait > 0) state('#e8a100', `Done! Let it harden ${wait}s, then lift slowly`);
   else if (tar < 60) state('#999', 'Heater is off', true);
@@ -300,6 +338,41 @@ async function loadDesigns() {
     }
   } finally { loading = false; }
 }
+
+// What guests can pick at this event. Saved on the Mac, so the tablet follows along.
+let eventSize = 100, ticked = new Set(), eventBuilt = false;
+const eventCards = () => [...$('eventGrid').children];
+function showTicks() {
+  for (const b of eventCards()) { b.classList.toggle('on', ticked.has(b.dataset.name)); }
+  for (const b of $('eventSizes').children) b.classList.toggle('on', Number(b.dataset.size) === eventSize);
+}
+async function saveEvent() {
+  showTicks();
+  if (!ticked.size) return $('eventNote').textContent = 'Tick at least one picture';
+  try {
+    await api('/event', { method: 'POST', body: JSON.stringify({ designs: ticked.size === eventCards().length ? null : [...ticked], size: eventSize }) });
+    $('eventNote').textContent = `Saved ✓ Guests see ${ticked.size} pictures at ${eventSize / 10} cm`;
+  } catch (e) { $('eventNote').textContent = e.message; }
+}
+async function buildEvent() {
+  if (!$('event').open || eventBuilt) return;
+  if (!loaded || loading) return setTimeout(buildEvent, 500);  // waits for the small pictures
+  const saved = await api('/event');
+  eventBuilt = true; eventSize = saved.size;
+  $('eventGrid').replaceChildren(...[...$('gallery').children].map(card => {
+    const b = document.createElement('button'), canvas = document.createElement('canvas'), name = card.textContent;
+    canvas.width = canvas.height = 200; canvas.getContext('2d').drawImage(card.firstChild, 0, 0);
+    b.dataset.name = name; b.append(canvas, name);
+    b.onclick = () => { ticked.has(name) ? ticked.delete(name) : ticked.add(name); saveEvent(); };
+    return b;
+  }));
+  ticked = new Set(saved.designs || eventCards().map(b => b.dataset.name));
+  showTicks();
+}
+$('event').addEventListener('toggle', () => buildEvent().catch(e => $('eventNote').textContent = e.message));
+$('eventSizes').onclick = e => { const s = Number(e.target.dataset.size); if (s) { eventSize = s; saveEvent(); } };
+$('btnAll').onclick = () => { ticked = new Set(eventCards().map(b => b.dataset.name)); saveEvent(); };
+$('btnNone').onclick = () => { ticked.clear(); saveEvent(); };
 
 // Print: the plate comes out by itself, then one tap starts once the stick is in.
 $('btnDraw').onclick = () => {

@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#1b0f2e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Make your candy</title>
+<style>
+  * { box-sizing:border-box; margin:0; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; }
+  body { min-height:100vh; min-height:100dvh; font-family:system-ui,sans-serif; color:#fff; text-align:center; overflow-x:hidden;
+         background:radial-gradient(circle at 20% 10%,#6d2a7a 0,transparent 55%),radial-gradient(circle at 85% 90%,#a8461c 0,transparent 55%),#1b0f2e; background-attachment:fixed; }
+  [hidden] { display:none !important; }
+  button { font:inherit; color:inherit; border:0; cursor:pointer; touch-action:manipulation; }
+  input { font-size:24px; padding:14px; border-radius:14px; border:0; text-align:center; width:min(320px,80vw); }
+  h1 { font-size:clamp(34px,7vw,60px); font-weight:900; letter-spacing:-.5px; background:linear-gradient(90deg,#ffd36b,#ff7ab6,#ffd36b); background-size:200% 100%;
+       -webkit-background-clip:text; background-clip:text; color:transparent; animation:shine 4s linear infinite; padding:0 10px; }
+  p { font-size:clamp(18px,3.4vw,26px); opacity:.9; }
+  section { min-height:100vh; min-height:100dvh; padding:24px 16px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; animation:in .45s ease both; }
+  #choose { justify-content:flex-start; }
+  .gold { background:linear-gradient(135deg,#ffd36b,#ff9d3c); color:#3a1600; font-weight:800; font-size:24px; padding:16px 34px; border-radius:999px; box-shadow:0 8px 28px rgba(255,157,60,.45); }
+  #grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:16px; width:100%; max-width:1000px; }
+  #grid button { background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.18); border-radius:24px; padding:12px 8px; font-size:18px; font-weight:700; transition:transform .15s; }
+  #grid button:active { transform:scale(.94); }
+  #grid svg { width:100%; aspect-ratio:1; display:block; }
+  #grid.off { opacity:.35; pointer-events:none; }
+  .machine { background:#8affbc; color:#06301a; font-weight:900; font-size:clamp(22px,4vw,34px); padding:8px 26px; border-radius:999px; }
+  #notice { background:rgba(0,0,0,.35); padding:10px 22px; border-radius:999px; font-size:20px; }
+  .art { width:min(52vh,82vw); height:min(52vh,82vw); }
+  path { fill:none; stroke-linecap:round; stroke-linejoin:round; }
+  .sugar path { stroke:#ffb54d; filter:drop-shadow(0 0 5px rgba(255,160,50,.9)); }
+  .ghost path { stroke:rgba(255,255,255,.16); }
+  /* the stick sliding into its clamp */
+  #slot { position:relative; width:120px; height:34vh; }
+  #clamp { position:absolute; top:0; left:20px; width:80px; height:46px; border-radius:10px; background:linear-gradient(#8d8d99,#4b4b56); z-index:1; }
+  #stickimg { position:absolute; left:52px; top:30px; width:16px; height:80%; border-radius:8px; background:linear-gradient(90deg,#b98a4a,#f1d29a,#b98a4a); animation:slide 1.6s ease-in-out infinite; }
+  #slot.got #stickimg { animation:none; transform:translateY(0); box-shadow:0 0 26px 6px #6dffa8; }
+  #stickNote { min-height:1.5em; font-weight:800; font-size:26px; color:#8affbc; }
+  #count { font-size:clamp(140px,38vw,300px); font-weight:900; line-height:1; }
+  #count.pop { animation:pop .9s ease both; }
+  .banner { animation:pop .7s ease both; }
+  .spark { position:fixed; width:10px; height:10px; border-radius:50%; pointer-events:none; animation:fly 1.4s ease-out forwards; z-index:5; }
+  .bubble { position:fixed; bottom:-40px; border-radius:50%; background:rgba(255,200,120,.12); animation:rise linear infinite; pointer-events:none; z-index:-1; }
+  #corner { position:fixed; top:0; right:0; width:80px; height:80px; z-index:9; }
+  #staff { position:fixed; inset:0; background:rgba(10,4,20,.94); z-index:10; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; }
+  #staff button { width:min(320px,80vw); padding:16px; border-radius:14px; background:#3b2a5a; font-size:20px; }
+  @keyframes shine { to { background-position:200% 0; } }
+  @keyframes in { from { opacity:0; transform:translateY(24px); } }
+  @keyframes slide { 0% { transform:translateY(45%); opacity:0; } 25% { opacity:1; } 75%,100% { transform:translateY(0); } }
+  @keyframes pop { 0% { transform:scale(.2); opacity:0; } 60% { transform:scale(1.15); opacity:1; } 100% { transform:scale(1); } }
+  @keyframes fly { to { transform:translate(var(--x),var(--y)) scale(0); opacity:0; } }
+  @keyframes rise { to { transform:translateY(-120vh); } }
+</style>
+</head>
+<body>
+
+<section id="login">
+  <h1>Guest screen</h1>
+  <p>Staff: enter the PIN shown on the Mac.</p>
+  <input id="pin" inputmode="numeric" placeholder="PIN">
+  <button class="gold" id="btnPin">Start</button>
+</section>
+
+<section id="choose" hidden>
+  <h1>Pick your candy!</h1>
+  <p>Tap the picture you want</p>
+  <div class="machine" id="done" hidden></div>
+  <div id="notice" hidden></div>
+  <div id="grid"></div>
+</section>
+
+<section id="stick" hidden>
+  <div class="machine" hidden></div>
+  <h1>Now your stick!</h1>
+  <p id="stickAsk">Slide it all the way into the clamp</p>
+  <div id="slot"><div id="stickimg"></div><div id="clamp"></div></div>
+  <div id="stickNote"></div>
+  <button id="btnBack" style="background:none;opacity:.7;font-size:18px;padding:10px">← Pick a different picture</button>
+</section>
+
+<section id="countdown" hidden>
+  <div class="machine" hidden></div>
+  <h1>Hands back!</h1>
+  <div id="count">3</div>
+</section>
+
+<section id="printing" hidden>
+  <div class="machine" hidden></div>
+  <h1 class="banner">✨ Starting now! ✨</h1>
+  <p>Watch your candy being drawn. Don't touch yet!</p>
+  <svg class="art" id="live"></svg>
+  <button class="gold" id="btnNext" hidden>Next person →</button>
+</section>
+
+<section id="ready" hidden>
+  <div class="machine" hidden></div>
+  <h1 id="readyTitle">Cooling…</h1>
+  <p id="readyText"></p>
+  <svg class="art sugar" id="final"></svg>
+  <button class="gold" id="btnAgain">Next person</button>
+</section>
+
+<section id="oops" hidden>
+  <h1>One moment!</h1>
+  <p>Please ask a staff member for help.</p>
+  <p id="why" style="font-size:16px;opacity:.6"></p>
+</section>
+
+<div id="corner"></div>
+<div id="staff" hidden>
+  <p>Staff</p>
+  <button id="btnMachine" hidden></button>
+  <button id="btnForce">Stick is in: start now</button>
+  <button id="btnStop">STOP printing</button>
+  <button id="btnHome">Back to the start</button>
+  <button id="btnClose">Close</button>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch (e) { return null; } };
+// kept apart from the controls page's PIN, so a guest who finds that page still has to know it
+let pin = store('guestPin') || '', size = 100, offered = null;  // size and pictures are set on the controls page
+let screen = 'login', printers = [], printer = null, mine = '', only = Number(store('guestMachine')) || 0, was = {}, finished = {}, design = null, rings = {}, armed = false, seen = 0, started = 0, sawPrinting = false, timer = null;
+
+async function api(path, body) {
+  const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Pin': pin }, body: body && JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) { const e = new Error(data.error); e.status = r.status; throw e; }
+  return data;
+}
+const command = action => api('/command', { sn: printer.sn, action });
+
+function go(name) {
+  clearInterval(timer); screen = name;
+  for (const s of document.querySelectorAll('section')) s.hidden = s.id !== name;
+  window.scrollTo(0, 0);
+}
+function trouble(why) { $('why').textContent = why; go('oops'); }
+
+// The design as glowing lines, fitted into a square.
+function art(svg, lines) {
+  const points = lines.flat(), xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+  const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys), side = Math.max(w, h) * 1.14;
+  svg.setAttribute('viewBox', `${(Math.max(...xs) + Math.min(...xs) - side) / 2} ${(-Math.max(...ys) - Math.min(...ys) - side) / 2} ${side} ${side}`);
+  svg.innerHTML = lines.map(l => `<path stroke-width="${side / 95}" d="M${l.map(([x, y]) => x.toFixed(1) + ' ' + (-y).toFixed(1)).join('L')}"/>`).join('');
+  return [...svg.querySelectorAll('path')];
+}
+
+function burst() {
+  const colours = ['#ffd36b', '#ff7ab6', '#8affbc', '#7ad0ff', '#fff'];
+  for (let i = 0; i < 70; i++) {
+    const s = document.createElement('i'), a = Math.random() * 6.28, d = 100 + Math.random() * 320;
+    s.className = 'spark';
+    s.style.cssText = `left:50%;top:40%;background:${colours[i % 5]};--x:${Math.cos(a) * d}px;--y:${Math.sin(a) * d}px`;
+    document.body.append(s); setTimeout(() => s.remove(), 1500);
+  }
+}
+for (let i = 0; i < 14; i++) {
+  const b = document.createElement('i'), d = 20 + Math.random() * 60;
+  b.className = 'bubble';
+  b.style.cssText = `left:${Math.random() * 100}vw;width:${d}px;height:${d}px;animation-duration:${9 + Math.random() * 12}s;animation-delay:-${Math.random() * 15}s`;
+  document.body.append(b);
+}
+
+let loading = false, loaded = false;
+async function loadDesigns() {
+  if (loading || loaded || !pin) return;
+  loading = true;
+  try {
+    const names = (await api('/designs')).filter(n => !['Panda test', 'Test line', 'Full line'].includes(n));
+    const first = ['Heart', 'Star of David', 'Face', 'Star', 'Butterfly'];
+    names.sort((a, b) => (first.indexOf(a) + 1 || 9) - (first.indexOf(b) + 1 || 9));
+    const cards = [];
+    for (const name of names) {
+      rings[name] = (await api('/preview', { kind: 'design', name, size: 80 })).rings;
+      const card = document.createElement('button'), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'sugar'); art(svg, rings[name]);
+      card.dataset.name = name; card.append(svg, name); card.onclick = () => choose(name); cards.push(card);
+    }
+    $('grid').replaceChildren(...cards); loaded = true; offer();
+  } finally { loading = false; }
+}
+
+// only the pictures ticked for this event
+function offer() { for (const card of $('grid').children) card.hidden = !!offered && !offered.includes(card.dataset.name); }
+
+const warm = p => Number(p.tarTemp) >= 60 && Math.abs(Number(p.curTemp) - Number(p.tarTemp)) <= 5;
+const ours = () => printers.filter(p => p.online && (!only || p.number === only));
+// free: not printing, hot, and the last candy has had a minute to harden
+const free = () => ours().filter(p => p.printMode === '0' && warm(p) && Date.now() - (finished[p.sn] || 0) > 60000);
+
+async function choose(name) {
+  if (screen !== 'choose' || !free().length) return;
+  // the machine that has been waiting longest goes first
+  printer = free().sort((a, b) => (finished[a.sn] || 0) - (finished[b.sn] || 0))[0]; mine = printer.sn;
+  design = name; seen = 0;
+  // A stick already there is the last person's: it has to come out before a new one counts.
+  armed = printer.isHaveBed !== '1';
+  go('stick'); $('slot').classList.remove('got'); $('stickNote').textContent = '';
+  try { await command('load'); } catch (e) { trouble(e.message); }
+}
+
+function countdown() {
+  go('countdown');
+  let n = 3;
+  const tick = () => {
+    if (n === 0) return print(false);
+    $('count').textContent = n--; $('count').classList.remove('pop'); void $('count').offsetWidth; $('count').classList.add('pop');
+  };
+  tick(); timer = setInterval(tick, 1000);
+}
+
+async function print(skipStickCheck) {
+  go('printing'); burst(); started = Date.now(); sawPrinting = false;
+  const lines = rings[design], paths = art($('live'), lines);
+  $('live').setAttribute('class', 'art sugar');
+  // the sugar is drawn at 20 mm a second; the preview has two edges for every line
+  const scale = size / 80, mm = lines.flatMap(l => l.slice(1).map((p, i) => Math.hypot(p[0] - l[i][0], p[1] - l[i][1]))).reduce((a, b) => a + b, 0) / 2 * scale;
+  const seconds = mm / 20 + 4;
+  paths.forEach(p => {
+    const n = p.getTotalLength();
+    p.style.strokeDasharray = n; p.style.strokeDashoffset = n;
+    p.getBoundingClientRect();
+    p.style.transition = `stroke-dashoffset ${seconds}s linear 3s`; p.style.strokeDashoffset = 0;
+  });
+  try { await api('/print', { sn: printer.sn, design: { kind: 'design', name: design }, size, skipStickCheck }); }
+  catch (e) { trouble(e.message); }
+}
+
+function ready() {
+  go('ready'); art($('final'), rings[design]);
+  let left = 60;
+  const tick = () => {
+    $('readyTitle').textContent = left > 0 ? `Cooling… ${left}` : '🎉 It\'s yours! 🎉';
+    $('readyText').textContent = left > 0 ? 'Let it get hard so it doesn\'t break' : 'Hold the stick and lift slowly';
+    if (left === 0) burst();
+    if (left-- <= 0) clearInterval(timer);
+  };
+  tick(); timer = setInterval(tick, 1000);
+}
+
+function update() {
+  for (const q of printers) {
+    if (was[q.sn] === '1' && q.printMode === '0') finished[q.sn] = Date.now();
+    was[q.sn] = q.printMode;
+  }
+  const p = printers.find(q => q.sn === mine), several = printers.length > 1;
+  if (p) printer = p;
+  for (const el of document.querySelectorAll('section .machine:not(#done)')) { el.hidden = !several || !p; el.textContent = p ? `Go to machine ${p.number}` : ''; }
+  $('btnNext').hidden = !several || !!only;
+  const fresh = several ? ours().filter(q => Date.now() - (finished[q.sn] || 0) < 60000) : [];
+  $('done').hidden = !fresh.length;
+  $('done').textContent = fresh.map(q => `Machine ${q.number} is done! Lift in ${Math.ceil(60 - (Date.now() - finished[q.sn]) / 1000)}s`).join(' · ');
+  if (screen === 'choose') {
+    const all = ours();
+    const note = !all.length ? 'Waking up the candy machine…' : free().length ? '' : all.every(q => q.printMode !== '0') ? 'Busy making candy…' : all.some(q => !warm(q)) ? 'The sugar is still melting…' : 'Cooling the last candy…';
+    $('notice').textContent = note; $('notice').hidden = !note; $('grid').classList.toggle('off', !!note);
+  }
+  if (!p?.online) return;
+  if (screen === 'stick' || screen === 'countdown') {
+    const felt = p.isHaveBed === '1';
+    if (screen === 'countdown') { if (!felt) { go('stick'); $('slot').classList.remove('got'); seen = 0; } return; }
+    if (!felt) { armed = true; seen = 0; }
+    $('stickAsk').textContent = armed ? 'Slide it all the way into the clamp' : 'First take the old stick out';
+    $('slot').classList.toggle('got', armed && felt);
+    $('stickNote').textContent = armed && felt ? '✓ Got it!' : '';
+    if (armed && felt && ++seen >= 3) countdown();
+  }
+  if (screen === 'printing') {
+    if (p.printMode === '1') sawPrinting = true;
+    else if (sawPrinting) ready();
+    else if (Date.now() - started > 30000) trouble('The printer did not start.');
+  }
+}
+
+async function poll() {
+  if (pin) {
+    try {
+      const list = (await api('/status')).printers;
+      printers = list.sort((a, b) => a.number - b.number);
+      $('btnMachine').hidden = printers.length < 2 && !only;
+      $('btnMachine').textContent = only ? `This screen: machine ${only} only` : 'This screen: any free machine';
+      const event = await api('/event');
+      offered = event.designs; size = event.size; offer();
+      if (screen === 'login') go('choose');
+      loadDesigns().catch(() => {});
+    } catch (e) {
+      if (e.status === 403) { pin = ''; go('login'); } else printers = [];
+    }
+    update();
+  }
+  setTimeout(poll, 700);
+}
+
+$('btnPin').onclick = () => { pin = $('pin').value.trim(); store('guestPin', pin); };
+$('btnAgain').onclick = $('btnNext').onclick = () => { mine = ''; go('choose'); };
+$('btnMachine').onclick = () => { only = (only + 1) % (Math.max(...printers.map(p => p.number)) + 1); store('guestMachine', only); };
+$('btnBack').onclick = () => go('choose');
+
+// Staff: hold the top right corner for 2 seconds.
+let hold = null;
+$('corner').onpointerdown = () => hold = setTimeout(() => { if (pin) $('staff').hidden = false; }, 2000);
+$('corner').onpointerup = $('corner').onpointerleave = $('corner').onpointercancel = () => clearTimeout(hold);
+document.addEventListener('contextmenu', e => e.preventDefault());
+$('btnClose').onclick = () => $('staff').hidden = true;
+$('btnHome').onclick = () => { $('staff').hidden = true; go('choose'); };
+$('btnStop').onclick = async () => { $('staff').hidden = true; go('choose'); // stops every machine
+  for (const p of printers.filter(q => q.online)) { try { await api('/command', { sn: p.sn, action: 'stop' }); } catch (e) { alert(e.message); } } };
+$('btnForce').onclick = () => { $('staff').hidden = true; if (screen === 'stick') print(true); };
+
+poll();
+</script>
+</body>
+</html>

@@ -200,6 +200,47 @@ def start_drawing(chunks, ip):
     threading.Thread(target=run, daemon=True).start()
 
 
+EVENT = os.path.join(HERE, "event.json")  # which designs and what size the guest screen uses
+SIZES = (60, 80, 100, 120)
+
+
+MACHINES = os.path.join(HERE, "machines.json")  # so each printer keeps the same number
+
+
+def machine_number(sn):
+    try:
+        with open(MACHINES) as f:
+            known = json.load(f)
+    except (OSError, ValueError):
+        known = []
+    if sn not in known:
+        known.append(sn)
+        with open(MACHINES, "w") as f:
+            json.dump(known, f)
+    return known.index(sn) + 1
+
+
+def load_event():
+    try:
+        with open(EVENT) as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        saved = {}
+    return {"designs": saved.get("designs"), "size": saved.get("size", 100)}  # designs None = all of them
+
+
+def save_event(body):
+    chosen, size = body.get("designs"), body.get("size")
+    if chosen is not None:
+        chosen = [n for n in chosen if n in designs.BUILT_IN]
+        if not chosen:
+            raise ValueError("Tick at least one design")
+    if size not in SIZES:
+        raise ValueError("Pick a size")
+    with open(EVENT, "w") as f:
+        json.dump({"designs": chosen, "size": size}, f)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -221,29 +262,37 @@ class Handler(BaseHTTPRequestHandler):
         return False
 
     def do_GET(self):
-        if self.path == "/":
+        if self.path == "/guest":  # the screen guests use: pictures only, no controls
+                with open(os.path.join(HERE, "guest.html"), "rb") as f:
+                    return self.reply(200, f.read(), "text/html; charset=utf-8")
+        if self.path in ("/", "/admin"):
             with open(os.path.join(HERE, "page.html"), "rb") as f:
                 return self.reply(200, f.read(), "text/html; charset=utf-8")
         if self.path.startswith("/static/"):  # the printer fetches its print file here, without the PIN
             data = files.get(self.path[len("/static/"):])
             print(time.strftime("%H:%M:%S"), self.client_address[0], "fetched", self.path, len(data or b""), "bytes", flush=True)
             return self.reply(200, data, "application/octet-stream") if data else self.reply(404, {"error": "Not found"})
+        if self.path == "/event":
+            return self.reply(200, load_event()) if self.allowed() else None
         if self.path == "/designs":
             return self.reply(200, list(designs.BUILT_IN) + (["Panda test"] if os.path.exists(SAMPLE) else []))
         if self.path == "/status":
             if not self.allowed():
                 return
             with lock:
-                found = [{"sn": sn, "online": time.time() - p["seen"] < 10, **p["status"]}
+                found = [{"sn": sn, "number": machine_number(sn), "online": time.time() - p["seen"] < 10, **p["status"]}
                          for sn, p in sorted(printers.items())]
             return self.reply(200, {"printers": found})
         self.reply(404, {"error": "Not found"})
 
     def do_POST(self):
-        if self.path not in ("/command", "/preview", "/print", "/draw") or not self.allowed():
+        if self.path not in ("/command", "/preview", "/print", "/draw", "/event") or not self.allowed():
             return
         try:
             body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 500_000)))
+            if self.path == "/event":
+                save_event(body)
+                return self.reply(200, load_event())
             if self.path == "/preview" and is_sample(body):
                 return self.reply(200, {"rings": [], "pieces": 1})
             if self.path == "/preview":
@@ -293,7 +342,7 @@ if __name__ == "__main__":
     web = ThreadingHTTPServer(("0.0.0.0", WEB_PORT), Handler)
     threading.Thread(target=listen, daemon=True).start()
     threading.Thread(target=search, daemon=True).start()
-    print(f"\n  On your phone, open:  http://{my_address()}:{WEB_PORT}\n  PIN: {PIN}\n\n"
+    print(f"\n  Admin (computer):  http://{my_address()}:{WEB_PORT}/admin\n  Guests (iPad):     http://{my_address()}:{WEB_PORT}/guest\n  PIN: {PIN}\n\n"
           "  Keep this window open. Press Control-C to stop.\n", flush=True)
     try:
         web.serve_forever()
