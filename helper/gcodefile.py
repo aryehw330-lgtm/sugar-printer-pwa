@@ -15,7 +15,8 @@ SPEED = TRAVEL // 2  # half the app's speed with twice the sugar: one thick line
 THICK = 2 * FLOW     # sugar per mm, in place of the app's two passes side by side
 AGAIN = 0.25         # share of that where the line runs back over itself
 CENTRE_X = 101.0     # plate position of the middle of a design: on the skewer, judged from a photo of a real heart
-BOTTOM_Y = 200.0     # the design's bottom; the plate's Y runs from here towards the skewer handle
+MIDDLE_Y = 160.0     # plate position of the middle of a design: the plate's Y runs away from the skewer clamp
+TOP_Y = 105.0        # nearest a design may come to the clamp; big ones grow down the skewer instead
 
 HEAD = """;Generated with iceman3d_SteamEngine DEV-15.04.2
 M100 L2.00 F-110000 T<__TIME__> M<MATERIAL>
@@ -71,8 +72,10 @@ def paths(strokes):
     if len(strokes) > 1:
         strokes = [draw.one_line(strokes)]
     low = min(y for s in strokes for _, y in s)
+    high = max(y for s in strokes for _, y in s)
+    bottom = max(TOP_Y, MIDDLE_Y - (high - low) / 2) + (high - low)
     # Turned half round, so the design is upright when held by the skewer.
-    lines = [[(CENTRE_X - x, BOTTOM_Y - (y - low)) for x, y in LineString(s).simplify(0.2).coords] for s in strokes]
+    lines = [[(CENTRE_X - x, bottom - (y - low)) for x, y in LineString(s).simplify(0.2).coords] for s in strokes]
     return lines
 
 
@@ -107,7 +110,7 @@ def build(strokes):
     lines = [side_start(l) for l in paths(strokes)]
     xs = [x for l in lines for x, _ in l]
     ys = [y for l in lines for _, y in l]
-    if min(xs) < 45 or max(xs) > 165 or min(ys) < 90:
+    if min(xs) < 40 or max(xs) > 165 or min(ys) < 95 or max(ys) > 245:
         raise ValueError("Too big for the plate: pick a smaller size")
     out, e = [], 0.0
     for points in lines:
