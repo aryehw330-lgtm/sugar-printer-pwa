@@ -155,9 +155,10 @@ document.addEventListener('contextmenu', e => { if (e.target.closest('button')) 
 document.addEventListener('visibilitychange', release);
 window.addEventListener('blur', release);
 let strokes = [], rings = [], pieces = 0;
-const PX = 5;  // canvas pixels per mm; the canvas is a 100 x 130 mm piece of the plate
+// canvas pixels per mm: finger drawing is true to a 100 x 130 mm piece of plate; previews zoom out so 12 cm fits
+const px = () => $('kind').value === 'draw' ? 5 : 4;
 const ctx = () => $('preview').getContext('2d');
-const toPx = ([x, y]) => [250 + x * PX, 325 - y * PX];
+const toPx = ([x, y]) => [250 + x * px(), 325 - y * px()];
 
 function paint() {
   const c = ctx(); c.clearRect(0, 0, 500, 650);
@@ -194,7 +195,7 @@ async function preview() {
 }
 
 let drawing = null;
-const at = e => { const r = $('preview').getBoundingClientRect(); return [((e.clientX - r.left) / r.width * 500 - 250) / PX, (325 - (e.clientY - r.top) / r.height * 650) / PX]; };
+const at = e => { const r = $('preview').getBoundingClientRect(); return [((e.clientX - r.left) / r.width * 500 - 250) / px(), (325 - (e.clientY - r.top) / r.height * 650) / px()]; };
 $('preview').onpointerdown = e => { if ($('kind').value !== 'draw') return; e.preventDefault(); $('preview').setPointerCapture(e.pointerId); drawing = [at(e)]; strokes.push(drawing); };
 $('preview').onpointermove = e => { if (!drawing) return; const p = at(e), q = drawing[drawing.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 1) { drawing.push(p); paint(); } };
 $('preview').onpointerup = $('preview').onpointercancel = () => { drawing = null; strokes = strokes.filter(s => s.length > 1); paint(); };
