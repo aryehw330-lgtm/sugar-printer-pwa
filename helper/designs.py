@@ -92,7 +92,22 @@ def _snowflake():
     return strokes
 
 
-BUILT_IN = {"Test line": lambda: [[(-30, 0), (30, 0)]], "Full line": lambda: [[(-75, 0), (75, 0)]], "Heart":lambda: [heart(2.0)], "Double heart": _double_heart, "Star ring": _star_ring,
+def _face():
+    """A smiling face. Every feature touches another, so it lifts off in one piece."""
+    def oval(cx, cy, rx, ry, start=0, end=360, n=72):
+        return [(cx + rx * math.cos(math.radians(start + (end - start) * i / n)),
+                 cy + ry * math.sin(math.radians(start + (end - start) * i / n))) for i in range(n + 1)]
+    head = oval(0, 0, 28, 34, 90, 450)
+    brows = [(-27.6, 6), (-21, 12), (-11, 15), (0, 11), (11, 15), (21, 12), (27.6, 6)]
+    eyes = [oval(x, 10, 5, 5, 90, 450, 24) for x in (-11, 11)]
+    nose = [(0, 11), (0, -6), (4, -8), (0, -10), (0, -14)]
+    mouth = [(-14, -14), (14, -14)] + oval(0, -14, 14, 10, 0, -180, 24)[1:]
+    fringe = [(-24.5, 16.5), (-10, 21), (2, 25), (10, 31.8), (16, 23), (26, 12.6)]
+    ears = [oval(27.7, -2, 6, 8, 95, -95, 16), oval(-27.7, -2, 6, 8, 85, 275, 16)]
+    return [head, brows, *eyes, nose, mouth, fringe, *ears]
+
+
+BUILT_IN = {"Face": _face, "Test line": lambda: [[(-30, 0), (30, 0)]], "Full line": lambda: [[(-75, 0), (75, 0)]], "Heart":lambda: [heart(2.0)], "Double heart": _double_heart, "Star ring": _star_ring,
             "Butterfly": _butterfly, "Fish": _fish, "Flower": _flower, "Crown": _crown, "Cat": _cat,
             "Snowflake": _snowflake, "Spiral": _spiral}
 
