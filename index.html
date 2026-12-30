@@ -49,6 +49,7 @@
   <button id="btnOnline" class="needsConn" disabled>Go online</button>
   <button id="btnStatus" class="needsConn" disabled>Check mode</button><br>
   <button id="btnHome" class="needsConn" disabled>Home print head (it moves!)</button>
+  <div id="modeOut"></div>
 </div>
 
 <div class="card">
@@ -188,11 +189,14 @@ const setOffline = async on => { try { await sendBytes(new TextEncoder().encode(
 $('btnOffline').onclick = () => setOffline(true);
 $('btnOnline').onclick = () => setOffline(false);
 $('btnStatus').onclick = async () => { // the printer also lists nearby Wi-Fi names, so show only the mode
+  const show = t => { $('modeOut').textContent = t; log(t); };
+  show('Asking the printer…');
   try {
-    const text = new TextDecoder().decode(await writeChar.readValue());
+    const value = await Promise.race([writeChar.readValue(), new Promise((_, no) => setTimeout(() => no(new Error('no answer after 8 seconds')), 8000))]);
+    const text = new TextDecoder().decode(value);
     const m = text.match(/"isOfflineMode":(true|false)/);
-    log(m ? 'Printer is ' + (m[1] === 'true' ? 'OFFLINE' : 'ONLINE') + ' mode' : 'Reply: ' + text);
-  } catch (e) { log('Check: ' + e.message); }
+    show(m ? 'Printer is in ' + (m[1] === 'true' ? 'OFFLINE' : 'ONLINE') + ' mode' : 'Reply: ' + (text || '(empty)'));
+  } catch (e) { show('Check failed: ' + ((e && (e.message || e.name)) || String(e))); }
 };
 $('btnHome').onclick = () => gcode('G28 X0 Y0');
 
