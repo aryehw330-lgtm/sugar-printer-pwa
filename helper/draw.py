@@ -6,13 +6,13 @@ import math
 
 from shapely.geometry import LineString
 
-MAX_X, MAX_Y = 170, 115   # MAX_Y is how far the plate may come forward from home: short until measured
+MAX_X, MAX_Y = 170, 130   # MAX_Y is how far the plate may come forward from home: short until measured
 TRAVEL = 3000            # mm per minute between lines
 PRIME = 3.0              # extra sugar pushed out before the first line, so it does not start dry
 RETRACT = 1.0            # pull the sugar back this much between lines, to stop drips
 CHUNK = 12               # moves per message
-SETTLE = 0.8             # seconds to wait at the start of a line, so sugar is touching before the head moves
-OVERLAP = 6.0            # mm a closed shape runs past its own start, so the join is not left open
+SETTLE = 2.0             # seconds to wait at the start of a line, so sugar is touching before the head moves
+OVERLAP = 15.0           # mm a closed shape runs past its own start, so the join is not left open
 
 
 def overlapped(points):
@@ -43,7 +43,16 @@ def in_order(strokes):
     return out
 
 
-def plan(strokes, sugar, flow, speed, centre_x, centre_y):
+def layered(points, layers):
+    """Go over a line again without stopping: round again if it is closed, back along it if not."""
+    closed = len(points) > 2 and math.dist(points[0], points[-1]) <= 1.0
+    out = list(points)
+    for n in range(1, layers):
+        out += points[1:] if closed or n % 2 == 0 else points[::-1][1:]
+    return overlapped(out) if closed else out
+
+
+def plan(strokes, sugar, flow, speed, centre_x, centre_y, layers=1):
     """flow is sugar units per mm, speed is mm per minute.
 
     Home is the left edge of the plate, and the BACK end of its travel: from there the plate only comes
@@ -79,7 +88,7 @@ def plan(strokes, sugar, flow, speed, centre_x, centre_y):
                 moves.append(("G4 P1500", 1.5))  # give it time to reach the plate
             feed(RETRACT)  # primes the first line, and gives back what was pulled after the last one
             moves.append((f"G4 P{int(SETTLE * 1000)}", SETTLE))
-            points = overlapped(points)
+            points = layered(points, layers)
         for point in points[1:]:
             if sugar:
                 go(point, "G1", speed, f" E{math.dist(at, point) * flow:.3f}")

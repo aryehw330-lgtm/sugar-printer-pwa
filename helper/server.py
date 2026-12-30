@@ -162,14 +162,15 @@ def plan_drawing(body, status):
             raise ValueError("Not warmed up yet")
     flow, speed = body.get("flow"), body.get("speed")
     centre_x, centre_y = body.get("x"), body.get("y")
-    if flow not in (0.01, 0.02, 0.04, 0.08, 0.2) or speed not in (300, 600, 1200):
+    if flow not in (0.01, 0.02, 0.04, 0.08, 0.1, 0.2) or speed not in (300, 600, 1200):
         raise ValueError("Pick the sugar amount and speed")
     if not all(type(v) in (int, float) and 0 <= v <= 170 for v in (centre_x, centre_y)):
         raise ValueError("Bad position")
     design = body.get("design") or {}
     if sugar and len(designs.shape(design, body.get("size"))) != 1:
         raise ValueError("Some lines don't touch: the sugar would fall apart")
-    return draw.plan(designs.placed(design, body.get("size")), sugar, flow, speed, centre_x, centre_y)
+    return draw.plan(designs.placed(design, body.get("size")), sugar, flow, speed, centre_x, centre_y,
+                     2 if body.get("layers") == 2 else 1)
 
 
 def gcode(lines, ip):
