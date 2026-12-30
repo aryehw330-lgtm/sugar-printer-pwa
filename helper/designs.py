@@ -92,7 +92,7 @@ def _snowflake():
     return strokes
 
 
-BUILT_IN = {"Test line": lambda: [[(-30, 0), (30, 0)]], "Heart":lambda: [heart(2.0)], "Double heart": _double_heart, "Star ring": _star_ring,
+BUILT_IN = {"Test line": lambda: [[(-30, 0), (30, 0)]], "Full line": lambda: [[(-75, 0), (75, 0)]], "Heart":lambda: [heart(2.0)], "Double heart": _double_heart, "Star ring": _star_ring,
             "Butterfly": _butterfly, "Fish": _fish, "Flower": _flower, "Crown": _crown, "Cat": _cat,
             "Snowflake": _snowflake, "Spiral": _spiral}
 
@@ -158,7 +158,7 @@ def placed(spec, size):
     width, height = max(xs) - min(xs), max(ys) - min(ys)
     scale = min(size / max(width, height, 1), MAX_WIDTH / max(width, 1), MAX_HEIGHT / max(height, 1))
     cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
-    if kind == "draw":  # printed exactly where and as big as it was drawn
+    if kind == "draw" or spec.get("name") == "Full line":  # printed exactly as big as given
         scale, cx, cy = 1, 0, 0
     return [[((x - cx) * scale, (y - cy) * scale) for x, y in s] for s in strokes]
 

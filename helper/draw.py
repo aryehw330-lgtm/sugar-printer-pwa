@@ -6,7 +6,7 @@ import math
 
 from shapely.geometry import LineString
 
-MAX_X, MAX_Y = 140, 20   # MAX_Y is how far the plate may come forward from home: short until measured
+MAX_X, MAX_Y = 170, 50   # MAX_Y is how far the plate may come forward from home: short until measured
 TRAVEL = 3000            # mm per minute between lines
 RETRACT = 1.0            # pull the sugar back this much between lines, to stop drips
 CHUNK = 12               # moves per message
@@ -29,12 +29,12 @@ def plan(strokes, sugar, flow, speed, centre_x, centre_y):
 
     Home is the left edge of the plate, and the BACK end of its travel: from there the plate only comes
     forward. So centre_y and the points below are distances forward from home, and every move is relative,
-    which needs no position numbers from the printer. The design's top is the end nearest home.
+    which needs no position numbers from the printer. The design's top is the far end from home, away from the skewer handle.
     """
     paths = []
     for stroke in strokes:
         line = LineString(stroke).simplify(0.3)
-        points = [(round(centre_x + x, 2), round(centre_y - y, 2)) for x, y in line.coords]
+        points = [(round(centre_x + x, 2), round(centre_y + y, 2)) for x, y in line.coords]
         if any(not (0 <= x <= MAX_X and 0 <= y <= MAX_Y) for x, y in points):
             raise ValueError("That goes off the plate. Pick a smaller size or move it towards the middle.")
         paths.append(points)
