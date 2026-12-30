@@ -92,7 +92,7 @@ def _snowflake():
     return strokes
 
 
-BUILT_IN = {"Heart": lambda: [heart(2.0)], "Double heart": _double_heart, "Star ring": _star_ring,
+BUILT_IN = {"Test line": lambda: [[(-30, 0), (30, 0)]], "Heart":lambda: [heart(2.0)], "Double heart": _double_heart, "Star ring": _star_ring,
             "Butterfly": _butterfly, "Fish": _fish, "Flower": _flower, "Crown": _crown, "Cat": _cat,
             "Snowflake": _snowflake, "Spiral": _spiral}
 
@@ -134,8 +134,8 @@ def text(words):
     return strokes
 
 
-def shape(spec, size):
-    """spec is {"kind": "design"|"text"|"draw", ...}. Returns the merged sugar outline as polygons, in mm."""
+def placed(spec, size):
+    """spec is {"kind": "design"|"text"|"draw", ...}. Returns its strokes at the printed size, in mm."""
     kind = spec.get("kind")
     if kind == "design":
         if spec.get("name") not in BUILT_IN:
@@ -160,7 +160,12 @@ def shape(spec, size):
     cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
     if kind == "draw":  # printed exactly where and as big as it was drawn
         scale, cx, cy = 1, 0, 0
-    lines = [LineString([((x - cx) * scale, (y - cy) * scale) for x, y in s]).simplify(0.1) for s in strokes]
+    return [[((x - cx) * scale, (y - cy) * scale) for x, y in s] for s in strokes]
+
+
+def shape(spec, size):
+    """The merged sugar outline of a design, as polygons."""
+    lines = [LineString(s).simplify(0.1) for s in placed(spec, size)]
     merged = unary_union([line.buffer(LINE_WIDTH / 2, quad_segs=6) for line in lines]).simplify(0.05)
     return [orient(p) for p in getattr(merged, "geoms", [merged])]
 

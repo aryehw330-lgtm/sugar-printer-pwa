@@ -12,6 +12,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import designs
+import draw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRINTER_PORT, LISTEN_PORT = 5286, 52086
@@ -145,6 +146,59 @@ def print_messages(body, status):
     return [{"sn": "ALL", "cmd": "CheckPrint"}, {"sn": "ALL", "cmd": "StartPrint", "url": url, "md5sum": "panda3d"}]
 
 
+drawing = threading.Lock()  # held while a drawing is being sent
+cancel = threading.Event()
+
+
+def plan_drawing(body, status):
+    sugar = body.get("sugar") is True
+    if status.get("printMode", "0") != "0":
+        raise ValueError("The printer is stuck in a print. Turn it off and on.")
+    if sugar:
+        if status.get("isHaveBed") != "1":
+            raise ValueError("Put the skewer in first")
+        cur, target = float(status.get("curTemp", 0)), float(status.get("tarTemp", 0))
+        if target < 60 or abs(cur - target) > 5:
+            raise ValueError("Not warmed up yet")
+    flow, speed = body.get("flow"), body.get("speed")
+    centre_x, centre_y = body.get("x"), body.get("y")
+    if flow not in (0.01, 0.02, 0.04, 0.08) or speed not in (300, 600, 1200):
+        raise ValueError("Pick the sugar amount and speed")
+    if not all(type(v) in (int, float) and 0 <= v <= 170 for v in (centre_x, centre_y)):
+        raise ValueError("Bad position")
+    design = body.get("design") or {}
+    if sugar and len(designs.shape(design, body.get("size"))) != 1:
+        raise ValueError("Some lines don't touch: the sugar would fall apart")
+    return draw.plan(designs.placed(design, body.get("size")), sugar, flow, speed, centre_x, centre_y)
+
+
+def gcode(lines, ip):
+    message = {"sn": "ALL", "cmd": "Gcode", "gcode": lines}
+    if DRY_RUN:
+        print("WOULD SEND to", ip, message, flush=True)
+    else:
+        send(message, ip)
+
+
+def start_drawing(chunks, ip):
+    if not drawing.acquire(blocking=False):
+        raise ValueError("Already drawing. Press Stop first.")
+    cancel.clear()
+
+    def run():
+        try:
+            for lines, seconds in chunks:
+                if cancel.is_set():
+                    break
+                gcode(lines, ip)
+                cancel.wait(seconds)
+            print(time.strftime("%H:%M:%S"), "drawing", "stopped" if cancel.is_set() else "finished", flush=True)
+        finally:
+            drawing.release()
+
+    threading.Thread(target=run, daemon=True).start()
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -185,7 +239,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {"error": "Not found"})
 
     def do_POST(self):
-        if self.path not in ("/command", "/preview", "/print") or not self.allowed():
+        if self.path not in ("/command", "/preview", "/print", "/draw") or not self.allowed():
             return
         try:
             body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 500_000)))
@@ -200,6 +254,15 @@ class Handler(BaseHTTPRequestHandler):
                 status = dict(p["status"]) if p else {}
             if not ip:
                 return self.reply(409, {"error": "That printer isn't answering"})
+            if self.path == "/draw":
+                chunks = plan_drawing(body, status)
+                start_drawing(chunks, ip)
+                print(time.strftime("%H:%M:%S"), "draw", "with sugar" if body.get("sugar") else "dry run", "->", ip, flush=True)
+                return self.reply(200, {"ok": True, "seconds": round(sum(s for _, s in chunks))})
+            if drawing.locked() and body.get("action") not in ("stop", "heat", "heat_off"):
+                raise ValueError("Drawing now. Press Stop first.")
+            if body.get("action") == "stop":
+                cancel.set()
             if self.path == "/print":
                 messages = print_messages(body, status)
             elif body.get("action") == "stop":  # the Panda app's own cancel steps
