@@ -4,7 +4,6 @@ Run it (or double-click "Start Sugar Printer.command"), then open the address it
 that is on the same Wi-Fi. Set DRY_RUN=1 to print the printer messages instead of sending them.
 """
 import json
-import math
 import os
 import secrets
 import socket
@@ -12,14 +11,17 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import designs
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRINTER_PORT, LISTEN_PORT = 5286, 52086
 WEB_PORT = int(os.environ.get("WEB_PORT", "8765"))
 DRY_RUN = os.environ.get("DRY_RUN") == "1"
 MAX_TEMP = 180
-STATUS_FIELDS = ("curTemp", "tarTemp", "printMode", "isLock", "isHaveMaterial", "doorStatus", "currentZ")
+STATUS_FIELDS = ("curTemp", "tarTemp", "printMode", "isLock", "isHaveMaterial", "isHaveBed", "doorStatus", "currentZ")
 
 printers = {}  # sn -> {"ip", "seen", "status"}
+files = {}  # random name -> print file the printer will fetch
 lock = threading.Lock()
 udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
@@ -87,36 +89,12 @@ def listen():
             time.sleep(0.2)
 
 
-def designs():
-    """One-line shapes, about 40 mm wide, as (x, y) points in mm around X60 Y60. Y grows downward."""
-    def around(count, point):
-        return [tuple(round(60 + v, 1) for v in point(i / count)) for i in range(count + 1)]
-    def heart(t):
-        a = 2 * math.pi * t
-        x = 16 * math.sin(a) ** 3
-        y = 13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a)
-        return x * 1.25, -y * 1.25
-    def star(t):
-        corners = [(math.sin(k * 0.8 * math.pi) * 20, -math.cos(k * 0.8 * math.pi) * 20) for k in range(6)]
-        return corners[round(t * 5)]
-    def circle(t):
-        return 20 * math.sin(2 * math.pi * t), -20 * math.cos(2 * math.pi * t)
-    def spiral(t):
-        return (3 + 17 * t) * math.cos(5 * math.pi * t), (3 + 17 * t) * math.sin(5 * math.pi * t)
-    return {"heart": around(36, heart), "star": around(5, star), "circle": around(30, circle),
-            "spiral": around(40, spiral)}
-
-
 def gcode_for(action, value):
     """The only things a phone may ask for. Commands copied from the Panda app."""
     if action == "home":
         return ["G28 X0 Y0"]
-    if action == "trace":  # movement only, never any sugar
-        points = designs().get(value)
-        if not points:
-            raise ValueError("Unknown design")
-        first, rest = points[0], points[1:]
-        return ["G28 X0 Y0", "G90", f"G0 F750 X{first[0]} Y{first[1]}"] + [f"G0 F750 X{x} Y{y}" for x, y in rest]
+    if action == "load":  # where the Panda app parks before the skewer goes in
+        return ["G28 Y0 F2000", "G1 Y95 F2500"]
     if action == "heat":
         if type(value) is not int or not 1 <= value <= MAX_TEMP:
             raise ValueError(f"Temperature must be a whole number from 1 to {MAX_TEMP}")
@@ -132,6 +110,27 @@ def gcode_for(action, value):
         step = 5 if value == 5 else 1
         return ["G91", "G0 F750 " + moves[action].format(step), "G90"]
     raise ValueError("Unknown action")
+
+
+def print_messages(body, status):
+    if status.get("isHaveMaterial") != "1":
+        raise ValueError("The printer says there is no sugar loaded")
+    if status.get("isHaveBed") != "1":
+        raise ValueError("Put the skewer in the slot first")
+    if status.get("printMode", "0") != "0":
+        raise ValueError("The printer is already printing")
+    cur, target = float(status.get("curTemp", 0)), float(status.get("tarTemp", 0))
+    if target < 60 or abs(cur - target) > 5:
+        raise ValueError("Not warmed up yet")
+    polygons = designs.shape(body.get("design") or {}, body.get("size"))
+    if len(polygons) != 1:
+        raise ValueError("Some lines don't touch: the sugar would fall apart")
+    if not polygons[0].bounds[0] < 0 < polygons[0].bounds[2]:
+        raise ValueError("The design doesn't cross the skewer (dashed line)")
+    name = secrets.token_hex(8) + ".gcode"  # Panda's name for it; the content is a 3D model
+    files[name] = designs.stl(polygons)
+    url = f"http://{my_address()}:{WEB_PORT}/static/{name}"
+    return [{"sn": "ALL", "cmd": "CheckPrint"}, {"sn": "ALL", "cmd": "StartPrint", "url": url, "md5sum": "panda3d"}]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -158,8 +157,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/":
             with open(os.path.join(HERE, "page.html"), "rb") as f:
                 return self.reply(200, f.read(), "text/html; charset=utf-8")
+        if self.path.startswith("/static/"):  # the printer fetches its print file here, without the PIN
+            data = files.get(self.path[len("/static/"):])
+            return self.reply(200, data, "application/octet-stream") if data else self.reply(404, {"error": "Not found"})
         if self.path == "/designs":
-            return self.reply(200, designs())
+            return self.reply(200, list(designs.BUILT_IN))
         if self.path == "/status":
             if not self.allowed():
                 return
@@ -170,22 +172,34 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {"error": "Not found"})
 
     def do_POST(self):
-        if self.path != "/command" or not self.allowed():
+        if self.path not in ("/command", "/preview", "/print") or not self.allowed():
             return
         try:
-            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 2000)))
-            gcode = gcode_for(body.get("action"), body.get("value"))
+            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 500_000)))
+            if self.path == "/preview":
+                polygons = designs.shape(body, body.get("size"))
+                return self.reply(200, {"rings": designs.outline(polygons), "pieces": len(polygons)})
             with lock:
                 p = printers.get(body.get("sn"))
                 ip = p["ip"] if p and time.time() - p["seen"] < 10 else None
+                status = dict(p["status"]) if p else {}
             if not ip:
                 return self.reply(409, {"error": "That printer isn't answering"})
-            message = {"sn": "ALL", "cmd": "Gcode", "gcode": gcode}
-            if DRY_RUN:
-                print("WOULD SEND to", ip, message, flush=True)
+            if self.path == "/print":
+                messages = print_messages(body, status)
+            elif body.get("action") == "stop":  # the Panda app's own cancel steps
+                messages = [{"sn": "ALL", "cmd": "StopPrint"}, {"sn": "ALL", "cmd": "Gcode", "gcode": [
+                    "G92 E0", "G1 F250 E-4", "G92 E0", "G91", "G0 F250 Z5", "G90", "G28 X0 Y0"]}]
             else:
-                send(message, ip)
-                print(time.strftime("%H:%M:%S"), body["action"], "->", ip, flush=True)
+                messages = [{"sn": "ALL", "cmd": "Gcode", "gcode": gcode_for(body.get("action"), body.get("value"))}]
+            for i, message in enumerate(messages):
+                if i:
+                    time.sleep(0.5)
+                if DRY_RUN:
+                    print("WOULD SEND to", ip, message, flush=True)
+                else:
+                    send(message, ip)
+            print(time.strftime("%H:%M:%S"), body.get("action", "print"), "->", ip, flush=True)
             self.reply(200, {"ok": True})
         except (ValueError, TypeError, AttributeError, OSError) as e:
             self.reply(400, {"error": str(e)})
