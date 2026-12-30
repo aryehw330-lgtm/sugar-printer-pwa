@@ -12,7 +12,6 @@ import draw
 
 FLOW = 0.2046        # sugar units per mm, as in the app's file
 SPEED = 3000         # mm per minute
-PULL, PUSH = 2.0, 1.5  # sugar pulled back before a jump and given back after: less than pulled, so no blob at the start
 APART = 2.0          # mm between the two passes of a line: the app draws every line twice, side by side
 CENTRE_X = 101.0     # plate position of the middle of a design: on the skewer, judged from a photo of a real heart
 BOTTOM_Y = 200.0     # the design's bottom; the plate's Y runs from here towards the skewer handle
@@ -83,7 +82,14 @@ def walls(lines):
     for polygon in getattr(ribbon, "geoms", [ribbon]):
         rings.append(polygon.exterior)
         rings += [hole for hole in polygon.interiors if LineString(hole).length > 6]  # skip pinholes
-    return [list(ring.simplify(0.15).coords) for ring in rings]
+    return [side_start(list(ring.simplify(0.15).coords)) for ring in rings]
+
+
+def side_start(ring):
+    """Begin a closed line at its point furthest to the side: sugar heaps up when a line starts on the skewer."""
+    ring = ring[:-1]
+    i = max(range(len(ring)), key=lambda n: abs(ring[n][0] - CENTRE_X))
+    return ring[i:] + ring[:i + 1]
 
 
 def build(strokes):
@@ -94,12 +100,9 @@ def build(strokes):
         raise ValueError("Too big for the plate: pick a smaller size")
     out, e = [], 0.0
     for points in lines:
-        out.append("G1 F400 E%.5f" % (e - PULL))
         out.append("G0 F%d X%.3f Y%.3f Z2.000" % (SPEED, *points[0]))
-        out.append("G1 F400 E%.5f" % (e - PULL + PUSH))
-        for i, (a, b) in enumerate(zip(points, points[1:])):
+        for a, b in zip(points, points[1:]):
             e += math.dist(a, b) * FLOW
-            # the first move sets the drawing speed again, after the slow sugar move
-            out.append("G1 %sX%.3f Y%.3f E%.5f" % ("F%d " % SPEED if i == 0 else "", *b, e))
+            out.append("G1 X%.3f Y%.3f E%.5f" % (*b, e))
     head = HEAD.format(width=max(xs) - min(xs), depth=max(ys) - min(ys), when=time.strftime("%a %d-%m-%Y %H:%M:%S"))
     return (head + "\n".join(out) + "\n" + TAIL).encode()
