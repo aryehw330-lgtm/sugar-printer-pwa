@@ -121,5 +121,6 @@ def plan(strokes, sugar, flow, speed, centre_x, centre_y, layers=1):
         part = moves[i:i + CHUNK]
         # A little longer than the distance alone, to allow for speeding up and slowing down.
         chunks.append((["G91", "M83", *[g for g, _ in part], "G90", "M82"], sum(s for _, s in part) * 1.1 + 0.02 * len(part)))
-    chunks.append((["G28 X0 Y0"], 1.0))
+    # Finish with the plate out, the same move as "Plate out for skewer", to lift the candy off and load a stick.
+    chunks.append((["G28 X0 Y0", "G28 Y0 F2000", "G1 Y95 F2500"], 8.0))
     return chunks
