@@ -11,9 +11,9 @@ import draw
 
 FLOW = 0.2046        # sugar units per mm, as in the app's file
 TRAVEL = 3000        # mm per minute when not drawing
-SPEED = 1200         # mm per minute while drawing: a bit under half the app's speed
-THICK = 0.5          # sugar per mm: one thick line in place of the app's two passes side by side
-START_AGAIN = 25.0   # mm at the start of the drawing that get a second layer: sugar begins thin there
+SPEED = 1200         # a bit under half the app's speed, with twice the sugar per mm: one thick line
+THICK = 2 * FLOW     # sugar per mm, in place of the app's two passes side by side
+AGAIN = 0.25         # share of that where the line runs back over itself
 CENTRE_X = 101.0     # plate position of the middle of a design: on the skewer, judged from a photo of a real heart
 MIDDLE_Y = 160.0     # plate position of the middle of a design: the plate's Y runs away from the skewer clamp
 TOP_Y = 105.0        # nearest a design may come to the clamp; big ones grow down the skewer instead
@@ -88,45 +88,35 @@ def side_start(line):
     return ring[i:] + ring[:i + 1]
 
 
-def first_part(line, length):
-    """The beginning of a line, so many mm long."""
-    part = [line[0]]
+def segments(line, step=1.5):
+    """The line in short pieces, each with whether it runs back over sugar already laid."""
+    pieces, laid, run = [], [], 0.0
     for a, b in zip(line, line[1:]):
-        d = math.dist(a, b)
-        if d >= length:
-            part.append((a[0] + (b[0] - a[0]) * length / d, a[1] + (b[1] - a[1]) * length / d))
-            break
-        part.append(b)
-        length -= d
-    return part
-
-
-def start_twice(line):
-    """A second layer over the starting area only."""
-    start, run = first_part(line, START_AGAIN), 0.0
-    for k in range(1, len(line)):
-        run += math.dist(line[k - 1], line[k])
-        if run > START_AGAIN and math.dist(line[k], line[0]) < 1.0:  # the drawing comes back to where it began
-            over = start[1:]
-            if k < len(line) - 1:  # there is more to draw: return to carry on from here
-                over += start[::-1][1:]
-            return line[:k + 1] + over + line[k + 1:]
-    return start[::-1] + line[1:]  # never comes back: begin a little way in, go to the start and set off again
+        count = max(1, math.ceil(math.dist(a, b) / step))
+        for k in range(count):
+            p = (a[0] + (b[0] - a[0]) * k / count, a[1] + (b[1] - a[1]) * k / count)
+            q = (a[0] + (b[0] - a[0]) * (k + 1) / count, a[1] + (b[1] - a[1]) * (k + 1) / count)
+            mid = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+            run += math.dist(p, q)
+            # only sugar laid a few mm ago or earlier counts, not the piece just behind
+            again = any(run - at > 4 and math.dist(mid, m) < 0.8 for m, at in laid)
+            laid.append((mid, run))
+            pieces.append((p, q, again))
+    return pieces
 
 
 def build(strokes):
     together = len(strokes) > 1  # names and finger drawings: the joined route already covers each line twice
     lines = [side_start(l) for l in paths(strokes)]
-    lines[0] = start_twice(lines[0])
     xs = [x for l in lines for x, _ in l]
     ys = [y for l in lines for _, y in l]
-    if min(xs) < 38 or max(xs) > 165 or min(ys) < 95 or max(ys) > 258:
+    if min(xs) < 40 or max(xs) > 165 or min(ys) < 95 or max(ys) > 245:
         raise ValueError("Too big for the plate: pick a smaller size")
     out, e = [], 0.0
     for points in lines:
         out.append("G0 F%d X%.3f Y%.3f Z2.000" % (TRAVEL, *points[0]))
-        for i, (a, b) in enumerate(zip(points, points[1:])):
-            e += math.dist(a, b) * (FLOW if together else THICK)  # names are covered twice already
-            out.append("G1 %sX%.3f Y%.3f E%.5f" % ("F%d " % SPEED if i == 0 else "", *b, e))
+        for i, (a, b, again) in enumerate(segments(points)):
+            e += math.dist(a, b) * (FLOW if together else THICK * (AGAIN if again else 1))
+            out.append("G1 %sX%.3f Y%.3f E%.5f" % ("F%d " % (TRAVEL if together else SPEED) if i == 0 else "", *b, e))
     head = HEAD.format(width=max(xs) - min(xs), depth=max(ys) - min(ys), when=time.strftime("%a %d-%m-%Y %H:%M:%S"))
     return (head + "\n".join(out) + "\n" + TAIL).encode()
