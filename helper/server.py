@@ -257,6 +257,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/draw":
                 chunks = plan_drawing(body, status)
                 start_drawing(chunks, ip)
+                print(time.strftime("%H:%M:%S"), "first moves", chunks[1][0][:2], flush=True)
                 print(time.strftime("%H:%M:%S"), "draw", "with sugar" if body.get("sugar") else "dry run", "->", ip, flush=True)
                 return self.reply(200, {"ok": True, "seconds": round(sum(s for _, s in chunks))})
             if drawing.locked() and body.get("action") not in ("stop", "heat", "heat_off"):
