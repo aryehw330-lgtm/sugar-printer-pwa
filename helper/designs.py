@@ -132,7 +132,108 @@ def _face():
     return [head + [(0, -28)] + mouth + nose[1:] + left[1:] + right[1:] + top[1:]]
 
 
-BUILT_IN = {"Face": _face, "Test line": lambda: [[(-30, 0), (30, 0)]], "Full line": lambda: [[(-75, 0), (75, 0)]], "Heart":lambda: [heart(2.0)], "Double heart": _double_heart, "Star ring": _star_ring,
+def _arc(cx, cy, rx, ry, start, end, count=40):
+    """Part of an oval, angles in degrees: 0 is to the right, 90 is up."""
+    return curve(count, lambda a: (cx + rx * math.cos(a), cy + ry * math.sin(a)), math.radians(start), math.radians(end))
+
+
+def _star():
+    points = [((32 if i % 2 == 0 else 15) * math.sin(math.pi * i / 5),
+               (32 if i % 2 == 0 else 15) * math.cos(math.pi * i / 5)) for i in range(11)]
+    return [points]
+
+
+def _star_of_david():
+    up = [(0, 32), (-27.7, -16), (27.7, -16), (0, 32)]
+    down = [(0, -32), (-27.7, 16), (27.7, 16), (0, -32)]
+    return [up + down]  # joined down the stick
+
+
+def _menorah():
+    out = [(0, -30), (-16, -30), (16, -30), (0, -30)]
+    top = 20
+    for r in (28, 19, 10):
+        low = top - r
+        right = _arc(0, top, r, r, 270, 360, 20)
+        flame = lambda x: smooth([(x, top), (x - 3, top + 5), (x, top + 11), (x + 3, top + 5), (x, top)])
+        side = right + flame(r)[1:]
+        left = _flip(side)
+        out += [(0, low)] + side[1:] + side[::-1][1:] + left[1:] + left[::-1][1:]
+    return [out + [(0, top), (0, top + 6)] + smooth([(0, 26), (-3, 31), (0, 36), (3, 31), (0, 26)])[1:]]
+
+
+def _dreidel():
+    return [[(0, 22), (-4, 22), (-4, 34), (4, 34), (4, 22), (20, 22), (20, -10), (0, -32), (-20, -10),
+             (-20, 22), (0, 22), (0, -32)]]
+
+
+def _apple():
+    right = smooth([(0, 16), (9, 22), (22, 19), (28, 6), (24, -13), (14, -27), (6, -28), (0, -25)])
+    leaf = smooth([(0, 25), (6, 33), (15, 34), (10, 27), (0, 25)])
+    return [right + _flip(right)[::-1][1:] + [(0, 25)] + leaf[1:] + [(0, 32)]]
+
+
+def _moon():
+    outer = _arc(6, 0, 28, 32, 62, 298, 80)
+    a, b = outer[-1], outer[0]
+    inner = smooth([a, (-2, -17), (-8, 0), (-2, 17), b])
+    return [outer + inner[1:]]
+
+
+def _sun():
+    ring = _arc(0, 0, 17, 17, 90, 450, 72)
+    out = []
+    for k in range(10):
+        a = 90 + 36 * k
+        at = lambda d, r: (r * math.cos(math.radians(a + d)), r * math.sin(math.radians(a + d)))
+        out += _arc(0, 0, 17, 17, a - 36, a, 8)[1:] + smooth([at(0, 17), at(-9, 26), at(0, 33), at(9, 26), at(0, 17)])[1:]
+    return [out]
+
+
+def _balloon():
+    oval = _arc(0, 9, 22, 26, 270, 630, 80)
+    knot = [(0, -17), (-5, -23), (5, -23), (0, -17)]
+    string = smooth([(0, -23), (4, -28), (-3, -34), (2, -40), (0, -44)])
+    return [oval + knot[1:] + [(0, -23)] + string[1:]]
+
+
+def _ice_cream():
+    cone = [(0, -38), (-17, -2)]
+    lower = smooth([(-17, -2), (-22, 1), (-21, 7), (-16, 9), (-8, 7), (0, 9), (8, 7), (16, 9), (21, 7), (22, 1), (17, -2)])
+    scoop = _arc(0, 20, 17, 16, -44, 224, 60)  # the round scoop on top
+    return [cone + lower + [(0, -38), (0, 9), scoop[-1]] + scoop[::-1][1:] + [(0, 9)]]
+
+
+def _rabbit():
+    head = _arc(0, -10, 20, 18, 90, 450, 72)
+    ear = smooth([(0, 8), (4, 20), (9, 32), (16, 34), (17, 25), (12, 14), (6, 7)])
+    ears = ear + ear[::-1][1:] + _flip(ear)[1:] + _flip(ear)[::-1][1:]
+    eye = smooth([(0, -6), (5, -1), (10, -4), (7, -9), (0, -6)])
+    mouth = smooth([(0, -18), (4, -22), (9, -20)])
+    return [head + ears[1:] + [(0, -6)] + eye[1:] + _flip(eye)[1:] + [(0, -18)] + mouth[1:] + mouth[::-1][1:]
+            + _flip(mouth)[1:] + _flip(mouth)[::-1][1:] + [(0, -28)]]
+
+
+def _tree():
+    right = [(0, 34), (13, 17), (6, 17), (19, 0), (10, 0), (24, -20), (5, -20), (5, -32), (0, -32)]
+    return [right + _flip(right)[::-1][1:] + [(0, -32)]]
+
+
+def _rocket():
+    right = smooth([(0, 36), (10, 24), (13, 8), (12, -14)]) + [(22, -28), (22, -34), (8, -24), (0, -24)]
+    window = _arc(0, 9, 7, 7, 90, 450, 36)
+    return [right + _flip(right)[::-1][1:] + [(0, 2)] + [(0, 16)] + window[1:] + [(0, 36)]]
+
+
+def _diamond():
+    return [[(0, -30), (-32, 8), (-18, 26), (18, 26), (32, 8), (0, -30), (-13, 8), (-32, 8), (32, 8), (13, 8),
+             (0, -30), (0, 8), (-9, 26), (0, 8), (9, 26)]]
+
+
+BUILT_IN = {"Star of David": _star_of_david, "Menorah": _menorah, "Dreidel": _dreidel, "Star": _star,
+            "Balloon": _balloon, "Ice cream": _ice_cream, "Rabbit": _rabbit, "Apple": _apple, "Tree": _tree,
+            "Rocket": _rocket, "Moon": _moon, "Sun": _sun, "Diamond": _diamond,
+            "Face": _face, "Test line": lambda: [[(-30, 0), (30, 0)]], "Full line": lambda: [[(-75, 0), (75, 0)]], "Heart":lambda: [heart(2.0)], "Double heart": _double_heart, "Star ring": _star_ring,
             "Butterfly": _butterfly, "Fish": _fish, "Flower": _flower, "Crown": _crown, "Cat": _cat,
             "Snowflake": _snowflake, "Spiral": _spiral}
 

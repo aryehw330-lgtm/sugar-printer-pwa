@@ -7,76 +7,110 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Sugar Printer</title>
 <style>
-  :root { --bg:#fff8fb; --fg:#2b2030; --card:#fff; --accent:#d6336c; --line:#ecd9e3; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#1d1622; --fg:#f3e8f0; --card:#2a2030; --line:#40324a; } }
+  :root { --bg:#fff8fb; --fg:#2b2030; --card:#fff; --accent:#d6336c; --line:#ecd9e3; --soft:#fbe7ef; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1d1622; --fg:#f3e8f0; --card:#2a2030; --line:#40324a; --soft:#3a2740; } }
   * { box-sizing:border-box; }
-  body { margin:0 auto; font:17px system-ui,sans-serif; background:var(--bg); color:var(--fg); padding:16px; max-width:560px; touch-action:manipulation; }
-  h1 { font-size:22px; margin:0 0 12px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:14px; }
-  button { background:var(--accent); color:#fff; border:0; border-radius:10px; padding:14px; font-size:16px; width:100%; }
+  body { margin:0 auto; font:17px system-ui,sans-serif; background:var(--bg); color:var(--fg); padding:14px 14px 150px; max-width:640px; touch-action:manipulation; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:12px; padding:14px; font-size:17px; width:100%; }
   button:disabled { opacity:.4; }
+  button.quiet { background:var(--soft); color:var(--fg); }
+  button.on { background:var(--accent); color:#fff; }
   [hidden] { display:none !important; }
   button { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
   button.hold { touch-action:none; }  /* a held finger drives the printer instead of scrolling */
   button.held { filter:brightness(.75); }
   input, select { width:100%; padding:12px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--fg); font-size:17px; }
-  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+  .row { display:flex; gap:8px; margin-bottom:12px; }
+  .row button { padding:11px 4px; font-size:15px; }
   .two { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
-  .big { font-size:40px; font-weight:700; }
-  #msg { min-height:1.4em; }
+  .three { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
+  #state { display:flex; align-items:center; gap:10px; }
+  #dot { width:14px; height:14px; border-radius:50%; background:#999; flex:none; }
+  #stateText { font-weight:700; flex:1; }
+  #state button { width:auto; padding:10px 14px; font-size:15px; }
+  #gallery { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; }
+  #gallery button { background:var(--card); color:var(--fg); border:2px solid var(--line); padding:6px 4px; font-size:13px; }
+  #gallery button.on { border-color:var(--accent); background:var(--soft); }
+  #gallery canvas { width:100%; display:block; }
+  #preview { width:100%; display:block; margin:8px 0; border:1px solid var(--line); border-radius:10px; }
+  #bar { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid var(--line); padding:10px 14px calc(10px + env(safe-area-inset-bottom)); }
+  #bar > div { max-width:612px; margin:0 auto; display:flex; gap:8px; }
+  #btnDraw { font-size:20px; font-weight:700; }
+  #btnStop { width:96px; flex:none; background:#8a1c1c; }
+  #sheet { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:flex-end; justify-content:center; z-index:2; }
+  #sheet .card { width:100%; max-width:640px; margin:0; border-radius:18px 18px 0 0; padding:20px; }
+  summary { padding:4px 0; font-weight:700; }
+  #msg { min-height:1.4em; text-align:center; }
   small { opacity:.7; }
 </style>
 </head>
 <body>
-<h1>🍬 Sugar Printer</h1>
-
 <div class="card" id="login">
+  <p>🍬 <b>Sugar Printer</b></p>
   <input id="pin" inputmode="numeric" placeholder="PIN shown on the Mac">
   <div class="two"><button id="btnPin">Open</button></div>
 </div>
 
 <div id="app" hidden>
-  <div class="card">
-    <select id="printer"></select>
-    <div class="big"><span id="cur">–</span>°C</div>
-    <small>target <span id="tar">–</span>°C · <span id="online">searching…</span></small>
-    <div id="sensors"></div>
+  <div class="card" id="state">
+    <span id="dot"></span>
+    <div id="stateText">Looking for the printer…</div>
+    <button id="btnWarm" class="act" hidden>Warm up</button>
   </div>
+
+  <div class="row" id="tabs">
+    <button class="quiet on" data-kind="design">Pictures</button>
+    <button class="quiet" data-kind="text">A name</button>
+    <button class="quiet" data-kind="draw">Draw</button>
+  </div>
+
+  <div id="gallery"></div>
+
+  <div class="card" id="custom" hidden>
+    <input id="words" maxlength="8" placeholder="Name, up to 8 letters" autocapitalize="characters">
+    <canvas id="preview" width="500" height="650"></canvas>
+    <small id="hint">The dashed line is the stick. Your lines must cross it.</small>
+    <div class="two" id="drawTools"><button id="btnUndo" class="quiet">Undo line</button><button id="btnErase" class="quiet">Erase all</button></div>
+  </div>
+
+  <div class="row" id="sizes">
+    <button class="quiet" data-size="60">6 cm</button>
+    <button class="quiet" data-size="80">8 cm</button>
+    <button class="quiet" data-size="100">10 cm</button>
+    <button class="quiet on" data-size="120">12 cm</button>
+  </div>
+
   <div id="msg"></div>
 
-  <div class="card">
-    <b>Temperature</b>
-    <input id="temp" type="number" inputmode="numeric" min="1" max="180" placeholder="°C from your sugar bag (max 180)">
-    <div class="two"><button id="btnHeat" class="act">Set</button><button class="act" data-a="heat_off">Heat off</button></div>
-  </div>
-
-  <div class="card">
-    <b>Move the print head</b>
+  <details class="card">
+    <summary>⚙️ Setup: heat, sugar, moving</summary>
+    <select id="printer"></select>
+    <p><small>Now <span id="cur">–</span>°C · target <span id="tar">–</span>°C</small></p>
+    <div class="two"><input id="temp" type="number" inputmode="numeric" min="1" max="180" value="105"><button id="btnHeat" class="act">Set heat</button></div>
+    <div class="two"><button class="act quiet" data-a="heat_off">Heat off</button><button class="act quiet" data-a="load">Plate out</button></div>
+    <div class="two"><button class="act" data-a="extrude">Push sugar out</button><button class="act" data-a="retract">Pull sugar back</button></div>
+    <p><small>Move the print head</small></p>
     <select id="step"><option value="1">1 mm per tap</option><option value="5">5 mm per tap</option></select>
-    <div class="grid">
-      <span></span><button class="act" data-a="up">▲ Y−</button><span></span>
-      <button class="act" data-a="left">◀ X−</button><button class="act" data-a="home">Home</button><button class="act" data-a="right">X+ ▶</button>
-      <span></span><button class="act" data-a="down">▼ Y+</button><span></span>
+    <div class="three">
+      <span></span><button class="act quiet" data-a="up">▲</button><span></span>
+      <button class="act quiet" data-a="left">◀</button><button class="act quiet" data-a="home">Home</button><button class="act quiet" data-a="right">▶</button>
+      <span></span><button class="act quiet" data-a="down">▼</button><span></span>
     </div>
-  </div>
+  </details>
 
-  <div class="card">
-    <b>Draw</b>
-    <select id="kind"><option value="design">Ready designs</option><option value="text">A name</option><option value="draw">Draw with my finger</option></select>
-    <select id="design"></select>
-    <input id="words" maxlength="8" placeholder="Name, up to 8 letters" autocapitalize="characters" hidden>
-    <select id="size"><option value="40">Small (4 cm)</option><option value="60">Medium (6 cm)</option><option value="80">Large (8 cm)</option><option value="100">Extra large (10 cm)</option><option value="120" selected>Biggest (12 cm)</option></select>
-    <canvas id="preview" width="500" height="650" style="width:100%;display:block;margin:8px 0;border:1px solid var(--line);border-radius:10px;touch-action:none"></canvas>
-    <small id="hint">Put the skewer in, then tap Print. Heat to 105°.</small>
-    <div class="two" id="drawTools" hidden><button id="btnUndo">Undo line</button><button id="btnErase">Erase all</button></div>
-    <button class="act" id="btnDraw" style="width:100%">Print</button>
-    <div class="two"><button class="act" data-a="load">Plate out for skewer</button><button class="act" data-a="stop" style="background:#8a1c1c">Stop</button></div>
-  </div>
+  <div id="bar"><div>
+    <button class="act" id="btnDraw">Print</button>
+    <button class="act" id="btnStop" data-a="stop">Stop</button>
+  </div></div>
 
-  <div class="card">
-    <b>Sugar</b> <small>(heat first)</small>
-    <div class="two"><button class="act" data-a="extrude">Push out</button><button class="act" data-a="retract">Pull back</button></div>
-  </div>
+  <div id="sheet" hidden><div class="card">
+    <h2 style="margin-top:0">Get the plate ready</h2>
+    <p>1. Lift off the last candy and wipe the plate.<br>2. Slide a <b>fresh stick</b> into the clamp.<br>3. Keep hands clear.</p>
+    <p id="stick"></p>
+    <button id="btnGo" class="act">Start printing</button>
+    <div class="two"><button id="btnCancel" class="quiet" style="grid-column:1/-1">Cancel</button></div>
+  </div></div>
 </div>
 
 <script>
@@ -91,7 +125,7 @@ async function api(path, options = {}) {
   return data;
 }
 
-let printers = [];
+let printers = [], kind = 'design', design = 'Heart', size = 120, wasPrinting = false, doneAt = 0;
 async function refresh() {
   if (!pin) return;
   try {
@@ -103,17 +137,32 @@ async function refresh() {
     show();
   } catch (e) {
     if (e.status === 403) { pin = ''; $('login').hidden = false; $('app').hidden = true; alert('Wrong PIN'); }
-    else { $('online').textContent = 'Mac not answering'; document.querySelectorAll('.act').forEach(b => b.disabled = true); }
+    else { state('#999', 'Cannot reach the Mac. Is the program running?'); document.querySelectorAll('.act').forEach(b => b.disabled = true); }
   }
+}
+
+function state(colour, text, warm) {
+  $('dot').style.background = colour; $('stateText').textContent = text; $('btnWarm').hidden = !warm;
 }
 
 function show() {
   const p = printers.find(p => p.sn === $('printer').value);
   $('cur').textContent = p?.curTemp ?? '–';
   $('tar').textContent = p?.tarTemp ?? '–';
-  $('sensors').textContent = p?.online ? (p.isHaveBed === '1' ? '✅ Skewer in' : '⬜ No skewer') : '';
-  $('online').textContent = !p ?'searching for the printer…' : p.online ? 'connected' : 'not answering';
   document.querySelectorAll('.act').forEach(b => b.disabled = !p?.online);
+  if (!p?.online) return state('#999', p ? 'Printer is not answering' : 'Looking for the printer…');
+  $('stick').textContent = p.isHaveBed === '1' ? '✅ The printer feels a stick' : '⬜ The printer does not feel a stick yet';
+  const printing = p.printMode === '1', cur = Number(p.curTemp), tar = Number(p.tarTemp);
+  if (wasPrinting && !printing) doneAt = Date.now();
+  wasPrinting = printing;
+  const ready = !printing && tar >= 60 && Math.abs(cur - tar) <= 5;
+  $('btnDraw').disabled = $('btnGo').disabled = !ready;
+  const wait = Math.ceil(60 - (Date.now() - doneAt) / 1000);
+  if (printing) state('#2f6fed', 'Printing… keep hands clear');
+  else if (wait > 0) state('#e8a100', `Done! Let it harden ${wait}s, then lift slowly`);
+  else if (tar < 60) state('#999', 'Heater is off', true);
+  else if (!ready) state('#e8a100', `Warming up: ${Math.round(cur)}° of ${Math.round(tar)}°`);
+  else state('#2fa85a', `Ready to print · ${Math.round(cur)}°`);
 }
 
 async function act(action, value) {
@@ -125,6 +174,7 @@ async function act(action, value) {
 }
 
 $('btnPin').onclick = () => { pin = $('pin').value.trim(); try { localStorage.setItem('pin', pin); } catch (e) {} refresh(); };
+$('btnWarm').onclick = () => act('heat', 105);
 $('printer').onchange = show;
 $('btnHeat').onclick = () => act('heat', Number($('temp').value));
 
@@ -154,20 +204,18 @@ document.querySelectorAll('[data-a]').forEach(b => {
 document.addEventListener('contextmenu', e => { if (e.target.closest('button')) e.preventDefault(); });
 document.addEventListener('visibilitychange', release);
 window.addEventListener('blur', release);
-let strokes = [], rings = [], pieces = 0;
-// canvas pixels per mm: finger drawing is true to a 100 x 130 mm piece of plate; previews zoom out so 12 cm fits
-const px = () => $('kind').value === 'draw' ? 5 : 4;
-const ctx = () => $('preview').getContext('2d');
+// Pictures, a typed name, or a finger drawing.
+let strokes = [], rings = [];
+const px = () => kind === 'draw' ? 5 : 4;  // finger drawing is true to a 100 x 130 mm piece of plate
 const toPx = ([x, y]) => [250 + x * px(), 325 - y * px()];
 
 function paint() {
-  const c = ctx(); c.clearRect(0, 0, 500, 650);
+  const c = $('preview').getContext('2d'); c.clearRect(0, 0, 500, 650);
   c.strokeStyle = '#999'; c.lineWidth = 2; c.setLineDash([10, 10]);
   c.beginPath(); c.moveTo(250, 0); c.lineTo(250, 650); c.stroke(); c.setLineDash([]);
   c.lineJoin = c.lineCap = 'round';
-  const lines = $('kind').value === 'draw' ? strokes : rings;
-  c.strokeStyle = '#d6336c'; c.lineWidth = $('kind').value === 'draw' ? 10 : 3;
-  for (const line of lines) {
+  c.strokeStyle = '#d6336c'; c.lineWidth = kind === 'draw' ? 10 : 3;
+  for (const line of kind === 'draw' ? strokes : rings) {
     c.beginPath();
     line.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](...toPx(p)));
     c.stroke();
@@ -176,51 +224,101 @@ function paint() {
 
 // A drawing is printed at the size and place it was drawn.
 function spec() {
-  const kind = $('kind').value;
-  return kind === 'design' ? { kind, name: $('design').value } : kind === 'text' ? { kind, text: $('words').value } : { kind, strokes };
+  return kind === 'design' ? { kind, name: design } : kind === 'text' ? { kind, text: $('words').value } : { kind, strokes };
 }
 
 let asked = 0;
 async function preview() {
-  const kind = $('kind').value;
-  $('design').hidden = kind !== 'design'; $('words').hidden = kind !== 'text'; $('drawTools').hidden = kind !== 'draw';
-  $('size').hidden = kind === 'draw';
   rings = []; paint();
-  if (kind === 'draw' || (kind === 'text' && !$('words').value.trim())) return;
+  if (kind !== 'text' || !$('words').value.trim()) return;
   const mine = ++asked;
   try {
-    const d = await api('/preview', { method: 'POST', body: JSON.stringify({ ...spec(), size: Number($('size').value) }) });
+    const d = await api('/preview', { method: 'POST', body: JSON.stringify({ ...spec(), size }) });
     if (mine === asked) { rings = d.rings; paint(); }
   } catch (e) { $('msg').textContent = e.message; }
 }
 
+function pick(buttons, chosen) { for (const b of buttons) b.classList.toggle('on', b === chosen); }
+
+$('tabs').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  kind = b.dataset.kind; pick($('tabs').children, b);
+  $('gallery').hidden = kind !== 'design'; $('custom').hidden = kind === 'design';
+  $('words').hidden = kind !== 'text'; $('drawTools').hidden = $('hint').hidden = kind !== 'draw';
+  $('sizes').hidden = kind === 'draw'; $('preview').style.touchAction = kind === 'draw' ? 'none' : 'auto';
+  preview();
+};
+$('sizes').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  size = Number(b.dataset.size); pick($('sizes').children, b); preview();
+};
+$('words').oninput = preview;
+
 let drawing = null;
 const at = e => { const r = $('preview').getBoundingClientRect(); return [((e.clientX - r.left) / r.width * 500 - 250) / px(), (325 - (e.clientY - r.top) / r.height * 650) / px()]; };
-$('preview').onpointerdown = e => { if ($('kind').value !== 'draw') return; e.preventDefault(); $('preview').setPointerCapture(e.pointerId); drawing = [at(e)]; strokes.push(drawing); };
+$('preview').onpointerdown = e => { if (kind !== 'draw') return; e.preventDefault(); $('preview').setPointerCapture(e.pointerId); drawing = [at(e)]; strokes.push(drawing); };
 $('preview').onpointermove = e => { if (!drawing) return; const p = at(e), q = drawing[drawing.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 1) { drawing.push(p); paint(); } };
 $('preview').onpointerup = $('preview').onpointercancel = () => { drawing = null; strokes = strokes.filter(s => s.length > 1); paint(); };
 $('btnUndo').onclick = () => { strokes.pop(); paint(); };
 $('btnErase').onclick = () => { strokes = []; paint(); };
-$('kind').onchange = $('design').onchange = $('size').onchange = preview;
-$('words').oninput = preview;
-let loaded = false;
-async function loadDesigns() {
-  if (loaded || !pin) return;
-  const names = await api('/designs');
-  loaded = true;
-  $('design').replaceChildren(...names.filter(n => n !== 'Panda test').map(n => new Option(n, n)));
-  preview();
-}
-async function startPrint(anyway) {
-  try {
-    await api('/print', { method: 'POST', body: JSON.stringify({ sn: $('printer').value, design: spec(), size: Number($('size').value), skipStickCheck: anyway }) });
-    $('msg').textContent = 'Sent. The printer is drawing.';
-  } catch (e) {
-    if (e.message === 'Put the skewer in first' && confirm('The printer does not feel the skewer. Is it in? Print anyway?')) return startPrint(true);
-    alert(e.message);
+
+// One small picture for each ready design.
+function thumbnail(canvas, lines) {
+  const c = canvas.getContext('2d'), points = lines.flat();
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+  const left = Math.min(...xs), right = Math.max(...xs), low = Math.min(...ys), high = Math.max(...ys);
+  const k = 180 / Math.max(right - left, high - low);
+  c.lineJoin = c.lineCap = 'round'; c.strokeStyle = '#d6336c'; c.lineWidth = 3;
+  for (const line of lines) {
+    c.beginPath();
+    line.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](100 + (x - (left + right) / 2) * k, 100 - (y - (low + high) / 2) * k));
+    c.stroke();
   }
 }
-$('btnDraw').onclick = () => { if (confirm('Print with hot sugar? Hands clear.')) startPrint(false); };
+
+let loaded = false, loading = false;
+async function loadDesigns() {
+  if (loaded || loading || !pin) return;
+  loading = true;
+  try {
+    const names = (await api('/designs')).filter(n => !['Panda test', 'Test line', 'Full line'].includes(n));
+    const first = ['Heart', 'Face', 'Star of David'];
+    names.sort((a, b) => (first.indexOf(a) + 1 || 9) - (first.indexOf(b) + 1 || 9));
+    const cards = names.map(name => {
+      const b = document.createElement('button'), canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 200;
+      b.append(canvas, name);
+      b.classList.toggle('on', name === design);
+      b.onclick = () => { design = name; pick($('gallery').children, b); };
+      return b;
+    });
+    $('gallery').replaceChildren(...cards);
+    loaded = true;
+    for (let i = 0; i < names.length; i++) {
+      const d = await api('/preview', { method: 'POST', body: JSON.stringify({ kind: 'design', name: names[i], size: 80 }) });
+      thumbnail(cards[i].firstChild, d.rings);
+    }
+  } finally { loading = false; }
+}
+
+// Print: the plate comes out by itself, then one tap starts once the stick is in.
+$('btnDraw').onclick = () => {
+  if (kind === 'text' && !$('words').value.trim()) return alert('Type a name first');
+  if (kind === 'draw' && !strokes.length) return alert('Draw something first');
+  $('sheet').hidden = false;
+  act('load');
+};
+$('btnCancel').onclick = () => $('sheet').hidden = true;
+$('btnGo').onclick = async () => {
+  $('btnGo').disabled = true;
+  const stickFelt = printers.find(p => p.sn === $('printer').value)?.isHaveBed === '1';
+  if (!stickFelt && !confirm('The printer does not feel the stick. Is it really in?')) { $('btnGo').disabled = false; return; }
+  try {
+    await api('/print', { method: 'POST', body: JSON.stringify({ sn: $('printer').value, design: spec(), size, skipStickCheck: !stickFelt }) });
+    $('sheet').hidden = true;
+  } catch (e) { alert(e.message); }
+  refresh();
+};
 setInterval(() => loadDesigns().catch(() => {}), 1000);
 
 refresh();
