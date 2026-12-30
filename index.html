@@ -26,13 +26,12 @@
 
 <div class="card">
   <b>1. Connect</b><br>
-  <input id="svcUuid" placeholder="Printer service UUID (from nRF Connect), optional">
-  <small>Browsers can only open Bluetooth services they're told about. Install the free "nRF Connect" app on the tablet, scan, tap the printer, and copy the long UUID of its main service.</small><br>
+  <input id="svcUuid" placeholder="Extra service UUID (leave empty)">
   <button id="btnBle">Bluetooth</button>
   <button id="btnSerial">USB cable</button>
   <button id="btnDisc" disabled>Disconnect</button>
   <div id="status"><small>Not connected</small></div>
-  <small>Bluetooth needs Chrome on Android, Mac or Windows. Not iPhone.</small>
+  <small>Bluetooth needs Chrome on Android, Mac or Windows. On iPhone, use the Bluefy app.</small>
 </div>
 
 <div class="card" id="bleCard" hidden>
@@ -75,12 +74,8 @@ const logEl = $('log');
 const log = (m) => { logEl.textContent += new Date().toLocaleTimeString() + '  ' + m + '\n'; logEl.scrollTop = logEl.scrollHeight; };
 const hex = (buf) => [...new Uint8Array(buf.buffer ? buf.buffer : buf)].map(b => b.toString(16).padStart(2,'0')).join(' ');
 
-// Common UUIDs used by cheap printers/hardware. Web Bluetooth can only open services listed here.
-const GUESS = [0xFA86, /* Panda SU1 printer */ 'battery_service','device_information','generic_access',
-  '6e400001-b5a3-f393-e0a9-e50e24dcca9e',  // Nordic UART
-  0xFFE0,0xFFE5,0xFFF0,0xFF00,0xFE00,0xAE00,0xAF30,0x18F0,0xFEE7,
-  '49535343-fe7d-4ae5-8fa9-9fafd205e455',  // ISSC
-  '0000ffe0-0000-1000-8000-00805f9b34fb'];
+// The Panda SU1 printer's Bluetooth service. Web Bluetooth can only open services listed up front.
+const PRINTER_SERVICE = '0000fa86-0000-1000-8000-00805f9b34fb';
 
 let dev, server, port, writer, writeChar, mode = null;
 let charList = [];
@@ -95,7 +90,7 @@ $('btnBle').onclick = async () => {
   try {
     const extra = $('svcUuid').value.trim().toLowerCase();
     try { localStorage.setItem('svcUuid', extra); } catch (e) {}
-    dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: extra ? [...GUESS, extra] : GUESS });
+    dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'SYE' }], optionalServices: extra ? [PRINTER_SERVICE, extra] : [PRINTER_SERVICE] });
     dev.addEventListener('gattserverdisconnected', () => { setStatus('Disconnected'); connected(false); log('Bluetooth disconnected'); });
     log('Connecting to ' + (dev.name || dev.id) + '…');
     server = await dev.gatt.connect();
@@ -121,7 +116,7 @@ $('btnBle').onclick = async () => {
       try { await c.startNotifications(); c.addEventListener('characteristicvaluechanged', onReply); } catch (e) { log('Listen: ' + e.message); }
     }
     if (!charList.length) log('No readable services found. The printer may use a service not in my guess list. Copy the log to Claude.');
-  } catch (e) { log('Bluetooth: ' + e.message); }
+  } catch (e) { log('Bluetooth: ' + ((e && (e.message || e.name)) || String(e))); }
 };
 
 $('btnSerial').onclick = async () => {
@@ -172,7 +167,7 @@ function sendBytes(bytes, c) {
     if (mode === 'ble') {
       if (!c || !(c.properties.write || c.properties.writeWithoutResponse)) throw new Error('No writable channel found');
       // send the whole message in one write: the printer was tested that way (max 512 bytes)
-      if (c.properties.write) await c.writeValueWithResponse(bytes); else await c.writeValueWithoutResponse(bytes);
+      if (!c.properties.write) await c.writeValueWithoutResponse(bytes); else if (c.writeValueWithResponse) await c.writeValueWithResponse(bytes); else await c.writeValue(bytes);
     } else if (mode === 'serial') await writer.write(bytes);
     log('▶ ' + hex(bytes) + '  "' + new TextDecoder().decode(bytes) + '"');
   });
