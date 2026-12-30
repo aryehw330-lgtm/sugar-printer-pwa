@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.os.*;
 import android.view.WindowManager;
 import android.webkit.*;
+import android.widget.FrameLayout;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -37,8 +38,10 @@ public class MainActivity extends Activity {
         });
         ble = new Ble(this, web);
         web.addJavascriptInterface(ble, "AndroidBle");
-        web.setFitsSystemWindows(true);
-        setContentView(web);
+        FrameLayout screen = new FrameLayout(this);  // keeps the page clear of the battery and clock
+        screen.setFitsSystemWindows(true);
+        screen.addView(web);
+        setContentView(screen);
         web.loadData("<h2 style='font-family:sans-serif'>Starting...</h2>", "text/html", "utf-8");
 
         List<String> ask = new ArrayList<>();
