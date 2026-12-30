@@ -12,14 +12,10 @@ import draw
 
 FLOW = 0.2046        # sugar units per mm, as in the app's file
 SPEED = 3000         # mm per minute
+PULL, PUSH = 2.0, 1.5  # sugar pulled back before a jump and given back after: less than pulled, so no blob at the start
 APART = 2.0          # mm between the two passes of a line: the app draws every line twice, side by side
-CENTRE_X = 103.0     # plate position of the middle of a design
-JOIN_Y = 200.0       # the design's skewer end; the plate's Y runs from here towards the skewer handle
-
-# The double line the app draws from a design along the skewer, so the candy holds on to it.
-STEM = [(104.2, 196.7), (104.2, 198.1), (103.2, 202.9), (101.1, 213.9), (99.5, 222.9), (98.2, 233.7), (97.5, 244.0),
-        (97.3, 252.6), (97.1, 270.0), (96.7, 274.4), (96.3, 269.0), (96.4, 254.0), (97.1, 237.4), (98.7, 222.4),
-        (101.5, 206.7), (102.7, 200.2)]
+CENTRE_X = 101.0     # plate position of the middle of a design: on the skewer, judged from a photo of a real heart
+BOTTOM_Y = 200.0     # the design's bottom; the plate's Y runs from here towards the skewer handle
 
 HEAD = """;Generated with iceman3d_SteamEngine DEV-15.04.2
 M100 L2.00 F-110000 T<__TIME__> M<MATERIAL>
@@ -76,17 +72,8 @@ def paths(strokes):
         strokes = [draw.one_line(strokes)]
     low = min(y for s in strokes for _, y in s)
     # Turned half round, so the design is upright when held by the skewer.
-    lines = [[(CENTRE_X - x, JOIN_Y - (y - low)) for x, y in LineString(s).simplify(0.2).coords] for s in strokes]
-    # The skewer line starts where the design reaches furthest towards the handle, near the middle.
-    line, i = max(((n, i) for n, l in enumerate(lines) for i in range(len(l))),
-                  key=lambda c: lines[c[0]][c[1]][1] - 2.5 * abs(lines[c[0]][c[1]][0] - CENTRE_X))
-    main = lines.pop(line)
-    if math.dist(main[0], main[-1]) <= 1.0:  # closed: begin and end at the join, a little past it
-        main = draw.overlapped(main[i:-1] + main[:i + 1])
-        main = [main[0], *STEM, *main]
-    else:  # open: out along the line to the join, along the skewer and back, then carry on
-        main = main[:i + 1] + STEM + main[i:]
-    return [main, *lines]
+    lines = [[(CENTRE_X - x, BOTTOM_Y - (y - low)) for x, y in LineString(s).simplify(0.2).coords] for s in strokes]
+    return lines
 
 
 def walls(lines):
@@ -107,9 +94,12 @@ def build(strokes):
         raise ValueError("Too big for the plate: pick a smaller size")
     out, e = [], 0.0
     for points in lines:
+        out.append("G1 F400 E%.5f" % (e - PULL))
         out.append("G0 F%d X%.3f Y%.3f Z2.000" % (SPEED, *points[0]))
-        for a, b in zip(points, points[1:]):
+        out.append("G1 F400 E%.5f" % (e - PULL + PUSH))
+        for i, (a, b) in enumerate(zip(points, points[1:])):
             e += math.dist(a, b) * FLOW
-            out.append("G1 X%.3f Y%.3f E%.5f" % (*b, e))
+            # the first move sets the drawing speed again, after the slow sugar move
+            out.append("G1 %sX%.3f Y%.3f E%.5f" % ("F%d " % SPEED if i == 0 else "", *b, e))
     head = HEAD.format(width=max(xs) - min(xs), depth=max(ys) - min(ys), when=time.strftime("%a %d-%m-%Y %H:%M:%S"))
     return (head + "\n".join(out) + "\n" + TAIL).encode()
