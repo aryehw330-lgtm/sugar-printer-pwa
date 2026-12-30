@@ -10,7 +10,8 @@ MAX_X, MAX_Y = 170, 130   # MAX_Y is how far the plate may come forward from hom
 TRAVEL = 3000            # mm per minute between lines
 PRIME = 3.0              # extra sugar pushed out before the first line, so it does not start dry
 RETRACT = 1.0            # pull the sugar back this much between lines, to stop drips
-CHUNK = 12               # moves per message
+CHUNK = 36               # moves per message: few messages, so the head rarely has to wait
+EARLY = 0.4              # send the next message this many seconds before this one runs out, so motion never stops
 SETTLE = 2.0             # seconds to wait at the start of a line, so sugar is touching before the head moves
 OVERLAP = 15.0           # mm a closed shape runs past its own start, so the join is not left open
 
@@ -180,8 +181,7 @@ def plan(strokes, sugar, flow, speed, centre_x, centre_y, layers=1):
     chunks = [(["G28 X0 Y0"], 7.0)]
     for i in range(0, len(moves), CHUNK):
         part = moves[i:i + CHUNK]
-        # A little longer than the distance alone, to allow for speeding up and slowing down.
-        chunks.append((["G91", "M83", *[g for g, _ in part], "G90", "M82"], sum(s for _, s in part) * 1.1 + 0.02 * len(part)))
+        chunks.append((["G91", "M83", *[g for g, _ in part], "G90", "M82"], max(sum(s for _, s in part) - (EARLY if i == 0 else 0), 0.5)))
     # Finish with the plate out, the same move as "Plate out for skewer", to lift the candy off and load a stick.
     chunks.append((["G28 X0 Y0", "G28 Y0 F2000", "G1 Y95 F2500"], 8.0))
     return chunks
