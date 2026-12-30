@@ -1,0 +1,180 @@
+"""Sugar Printer helper: phones open a web page from this Mac, the Mac talks to the printer over Wi-Fi (UDP).
+
+Run it (or double-click "Start Sugar Printer.command"), then open the address it prints on a phone
+that is on the same Wi-Fi. Set DRY_RUN=1 to print the printer messages instead of sending them.
+"""
+import json
+import os
+import secrets
+import socket
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PRINTER_PORT, LISTEN_PORT = 5286, 52086
+WEB_PORT = int(os.environ.get("WEB_PORT", "8765"))
+DRY_RUN = os.environ.get("DRY_RUN") == "1"
+MAX_TEMP = 180
+STATUS_FIELDS = ("curTemp", "tarTemp", "printMode", "isLock", "isHaveMaterial", "doorStatus", "currentZ")
+
+printers = {}  # sn -> {"ip", "seen", "status"}
+lock = threading.Lock()
+udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+
+def load_pin():
+    path = os.path.join(HERE, "pin.txt")
+    if os.path.exists(path):
+        with open(path) as f:
+            return f.read().strip()
+    pin = f"{secrets.randbelow(10000):04d}"
+    with open(path, "w") as f:
+        f.write(pin + "\n")
+    return pin
+
+
+def send(message, host):
+    udp.sendto(json.dumps(message, separators=(",", ":")).encode(), (host, PRINTER_PORT))
+
+
+def my_address():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))  # picks the Wi-Fi address, sends nothing
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+def search():
+    """Keep looking for printers, the same way the Panda app does."""
+    while True:
+        base = my_address().rsplit(".", 1)[0]
+        for host in ("255.255.255.255", base + ".255"):
+            try:
+                send({"cmd": "HOST"}, host)
+            except OSError:
+                pass
+        with lock:
+            known = len(printers)
+        if known < 2:  # some routers drop broadcasts, so also ask each address
+            for i in range(1, 255):
+                try:
+                    send({"cmd": "HOST"}, f"{base}.{i}")
+                except OSError:
+                    pass
+        time.sleep(5)
+
+
+def listen():
+    while True:
+        try:
+            data, (ip, _) = udp.recvfrom(4096)
+            msg = json.loads(data.decode("utf-8", "replace"))
+            if msg.get("cmd") == "HOST" and ip != my_address():
+                send({"cmd": "SN"}, ip)
+            sn = msg.get("sn")
+            if msg.get("cmd") in ("SN", "Beat") and sn:
+                with lock:
+                    p = printers.setdefault(sn, {"ip": ip, "seen": 0, "status": {}})
+                    p["ip"], p["seen"] = ip, time.time()
+                    p["status"].update({k: msg[k] for k in STATUS_FIELDS if k in msg})
+        except (OSError, ValueError, AttributeError):
+            time.sleep(0.2)
+
+
+def gcode_for(action, value):
+    """The only things a phone may ask for. Commands copied from the Panda app."""
+    if action == "home":
+        return ["G28 X0 Y0"]
+    if action == "heat":
+        if type(value) is not int or not 1 <= value <= MAX_TEMP:
+            raise ValueError(f"Temperature must be a whole number from 1 to {MAX_TEMP}")
+        return [f"M104 T0 S{value}"]
+    if action == "heat_off":
+        return ["M104 T0 S0"]
+    if action == "extrude":
+        return ["G92 E0", "G1 F250 E1"]
+    if action == "retract":
+        return ["G92 E0", "G1 F250 E-1"]
+    moves = {"left": "X-{} Y0 Z0", "right": "X{} Y0 Z0", "up": "X0 Y-{} Z0", "down": "X0 Y{} Z0",
+             "z_up": "X0 Y0 Z{}", "z_down": "X0 Y0 Z-{}"}
+    if action in moves:
+        step = 5 if value == 5 and action != "z_down" else 1  # never drive the nozzle down 5 mm
+        speed = 250 if action.startswith("z_") else 750
+        return ["G91", f"G0 F{speed} " + moves[action].format(step), "G90"]
+    raise ValueError("Unknown action")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, code, body, kind="application/json"):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def allowed(self):
+        if secrets.compare_digest(self.headers.get("X-Pin", "").encode(), PIN.encode()):
+            return True
+        time.sleep(1)  # slows down guessing
+        self.reply(403, {"error": "Wrong PIN"})
+        return False
+
+    def do_GET(self):
+        if self.path == "/":
+            with open(os.path.join(HERE, "page.html"), "rb") as f:
+                return self.reply(200, f.read(), "text/html; charset=utf-8")
+        if self.path == "/status":
+            if not self.allowed():
+                return
+            with lock:
+                found = [{"sn": sn, "online": time.time() - p["seen"] < 10, **p["status"]}
+                         for sn, p in sorted(printers.items())]
+            return self.reply(200, {"printers": found})
+        self.reply(404, {"error": "Not found"})
+
+    def do_POST(self):
+        if self.path != "/command" or not self.allowed():
+            return
+        try:
+            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 2000)))
+            gcode = gcode_for(body.get("action"), body.get("value"))
+            with lock:
+                p = printers.get(body.get("sn"))
+                ip = p["ip"] if p and time.time() - p["seen"] < 10 else None
+            if not ip:
+                return self.reply(409, {"error": "That printer isn't answering"})
+            message = {"sn": "ALL", "cmd": "Gcode", "gcode": gcode}
+            if DRY_RUN:
+                print("WOULD SEND to", ip, message, flush=True)
+            else:
+                send(message, ip)
+                print(time.strftime("%H:%M:%S"), body["action"], "->", ip, flush=True)
+            self.reply(200, {"ok": True})
+        except (ValueError, TypeError, AttributeError, OSError) as e:
+            self.reply(400, {"error": str(e)})
+
+
+if __name__ == "__main__":
+    PIN = load_pin()
+    udp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    udp.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    udp.bind(("", LISTEN_PORT))
+    web = ThreadingHTTPServer(("0.0.0.0", WEB_PORT), Handler)
+    threading.Thread(target=listen, daemon=True).start()
+    threading.Thread(target=search, daemon=True).start()
+    print(f"\n  On your phone, open:  http://{my_address()}:{WEB_PORT}\n  PIN: {PIN}\n\n"
+          "  Keep this window open. Press Control-C to stop.\n", flush=True)
+    try:
+        web.serve_forever()
+    except KeyboardInterrupt:
+        pass

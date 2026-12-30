@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#d6336c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Sugar Printer</title>
+<style>
+  :root { --bg:#fff8fb; --fg:#2b2030; --card:#fff; --accent:#d6336c; --line:#ecd9e3; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1d1622; --fg:#f3e8f0; --card:#2a2030; --line:#40324a; } }
+  * { box-sizing:border-box; }
+  body { margin:0 auto; font:17px system-ui,sans-serif; background:var(--bg); color:var(--fg); padding:16px; max-width:560px; touch-action:manipulation; }
+  h1 { font-size:22px; margin:0 0 12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:14px; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:10px; padding:14px; font-size:16px; width:100%; }
+  button:disabled { opacity:.4; }
+  input, select { width:100%; padding:12px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--fg); font-size:17px; }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+  .big { font-size:40px; font-weight:700; }
+  #msg { min-height:1.4em; }
+  small { opacity:.7; }
+</style>
+</head>
+<body>
+<h1>🍬 Sugar Printer</h1>
+
+<div class="card" id="login">
+  <input id="pin" inputmode="numeric" placeholder="PIN shown on the Mac">
+  <div class="two"><button id="btnPin">Open</button></div>
+</div>
+
+<div id="app" hidden>
+  <div class="card">
+    <select id="printer"></select>
+    <div class="big"><span id="cur">–</span>°C</div>
+    <small>target <span id="tar">–</span>°C · <span id="online">searching…</span></small>
+  </div>
+  <div id="msg"></div>
+
+  <div class="card">
+    <b>Temperature</b>
+    <input id="temp" type="number" inputmode="numeric" min="1" max="180" placeholder="°C from your sugar bag (max 180)">
+    <div class="two"><button id="btnHeat" class="act">Set</button><button class="act" data-a="heat_off">Heat off</button></div>
+  </div>
+
+  <div class="card">
+    <b>Move the print head</b>
+    <select id="step"><option value="1">1 mm per tap</option><option value="5">5 mm per tap</option></select>
+    <div class="grid">
+      <span></span><button class="act" data-a="up">▲ Y−</button><span></span>
+      <button class="act" data-a="left">◀ X−</button><button class="act" data-a="home">Home</button><button class="act" data-a="right">X+ ▶</button>
+      <span></span><button class="act" data-a="down">▼ Y+</button><span></span>
+    </div>
+    <div class="two"><button class="act" data-a="z_up">Nozzle up</button><button class="act" data-a="z_down">Nozzle down 1 mm</button></div>
+  </div>
+
+  <div class="card">
+    <b>Sugar</b> <small>(heat first)</small>
+    <div class="two"><button class="act" data-a="extrude">Push out</button><button class="act" data-a="retract">Pull back</button></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let pin = '';
+try { pin = localStorage.getItem('pin') || ''; } catch (e) {}
+
+async function api(path, options = {}) {
+  const r = await fetch(path, { ...options, headers: { 'X-Pin': pin } });
+  const data = await r.json();
+  if (!r.ok) { const e = new Error(data.error); e.status = r.status; throw e; }
+  return data;
+}
+
+let printers = [];
+async function refresh() {
+  if (!pin) return;
+  try {
+    printers = (await api('/status')).printers;
+    $('login').hidden = true; $('app').hidden = false;
+    const chosen = $('printer').value;
+    $('printer').replaceChildren(...printers.map(p => new Option(p.sn, p.sn)));
+    if (printers.some(p => p.sn === chosen)) $('printer').value = chosen;
+    show();
+  } catch (e) {
+    if (e.status === 403) { pin = ''; $('login').hidden = false; $('app').hidden = true; alert('Wrong PIN'); }
+    else { $('online').textContent = 'Mac not answering'; document.querySelectorAll('.act').forEach(b => b.disabled = true); }
+  }
+}
+
+function show() {
+  const p = printers.find(p => p.sn === $('printer').value);
+  $('cur').textContent = p?.curTemp ?? '–';
+  $('tar').textContent = p?.tarTemp ?? '–';
+  $('online').textContent = !p ? 'searching for the printer…' : p.online ? 'connected' : 'not answering';
+  document.querySelectorAll('.act').forEach(b => b.disabled = !p?.online);
+}
+
+async function act(action, value) {
+  try {
+    await api('/command', { method: 'POST', body: JSON.stringify({ sn: $('printer').value, action, value }) });
+    $('msg').textContent = 'Sent';
+  } catch (e) { $('msg').textContent = e.message; }
+  setTimeout(() => $('msg').textContent = '', 2500);
+}
+
+$('btnPin').onclick = () => { pin = $('pin').value.trim(); try { localStorage.setItem('pin', pin); } catch (e) {} refresh(); };
+$('printer').onchange = show;
+$('btnHeat').onclick = () => act('heat', Number($('temp').value));
+document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => act(b.dataset.a, Number($('step').value)));
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
