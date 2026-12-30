@@ -11,6 +11,24 @@ TRAVEL = 3000            # mm per minute between lines
 PRIME = 3.0              # extra sugar pushed out before the first line, so it does not start dry
 RETRACT = 1.0            # pull the sugar back this much between lines, to stop drips
 CHUNK = 12               # moves per message
+SETTLE = 0.8             # seconds to wait at the start of a line, so sugar is touching before the head moves
+OVERLAP = 6.0            # mm a closed shape runs past its own start, so the join is not left open
+
+
+def overlapped(points):
+    """A closed shape carries on a little way round, over where it began."""
+    if len(points) < 3 or math.dist(points[0], points[-1]) > 1.0:
+        return points
+    out, left = list(points), OVERLAP
+    for a, b in zip(points, points[1:]):
+        step = math.dist(a, b)
+        if step >= left:
+            part = left / step
+            out.append((round(a[0] + (b[0] - a[0]) * part, 2), round(a[1] + (b[1] - a[1]) * part, 2)))
+            break
+        out.append(b)
+        left -= step
+    return out
 
 
 def in_order(strokes):
@@ -60,6 +78,8 @@ def plan(strokes, sugar, flow, speed, centre_x, centre_y):
                 feed(PRIME)
                 moves.append(("G4 P1500", 1.5))  # give it time to reach the plate
             feed(RETRACT)  # primes the first line, and gives back what was pulled after the last one
+            moves.append((f"G4 P{int(SETTLE * 1000)}", SETTLE))
+            points = overlapped(points)
         for point in points[1:]:
             if sugar:
                 go(point, "G1", speed, f" E{math.dist(at, point) * flow:.3f}")
