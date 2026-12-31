@@ -30,8 +30,11 @@
   #stateText { font-weight:700; flex:1; }
   #state button { width:auto; padding:10px 14px; font-size:15px; }
   #gallery { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; }
-  #gallery button { background:var(--card); color:var(--fg); border:2px solid var(--line); padding:6px 4px; font-size:13px; }
-  #gallery button.on { border-color:var(--accent); background:var(--soft); }
+  #gallery .pic { display:flex; flex-direction:column; gap:4px; background:var(--card); border:2px solid var(--line); border-radius:12px; padding:4px; }
+  #gallery .pic.on { border-color:var(--accent); background:var(--soft); }
+  #gallery .choose { background:none; color:var(--fg); border:0; padding:2px; font-size:13px; }
+  #gallery .speeds { display:flex; gap:4px; }
+  #gallery .speeds button { flex:1; padding:8px 0; font-size:13px; border:0; border-radius:8px; }
   #gallery canvas { width:100%; display:block; }
   #eventGrid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
   #eventGrid button { background:var(--card); color:var(--fg); border:2px solid var(--line); padding:4px 2px; font-size:12px; opacity:.45; }
@@ -64,69 +67,10 @@
   </div>
 
   <select id="printer" hidden></select>
-  <div id="machines" hidden>
+  <div id="machines">
     <div class="row" id="tiles" style="margin-bottom:6px"></div>
     <p style="text-align:center;margin:0 0 12px"><small>Tap a machine to control it. </small><button class="act quiet" data-a="load" style="width:auto;padding:6px 10px;font-size:14px">Which one is it? Move its plate</button></p>
   </div>
-
-  <div class="row" id="tabs">
-    <button class="quiet on" data-kind="design">Pictures</button>
-    <button class="quiet" data-kind="text">A name</button>
-    <button class="quiet" data-kind="draw">Draw</button>
-  </div>
-
-  <div id="gallery"></div>
-
-  <div class="card" id="custom" hidden>
-    <input id="words" maxlength="8" placeholder="Name, up to 8 letters" autocapitalize="characters">
-    <canvas id="preview" width="500" height="650"></canvas>
-    <small id="hint">The dashed line is the stick. Your lines must cross it.</small>
-    <div class="two" id="drawTools"><button id="btnUndo" class="quiet">Undo line</button><button id="btnErase" class="quiet">Erase all</button></div>
-  </div>
-
-  <div class="row" id="sizes">
-    <button class="quiet" data-size="60">6 cm</button>
-    <button class="quiet" data-size="80">8 cm</button>
-    <button class="quiet" data-size="100">10 cm</button>
-    <button class="quiet on" data-size="120">12 cm</button>
-  </div>
-
-  <div id="msg"></div>
-
-  <details class="card" id="event">
-    <summary>🎉 Guest screen: pick designs and size</summary>
-    <p><small>Candy size for guests</small></p>
-    <div class="row" id="eventSizes">
-      <button class="quiet" data-size="60">6 cm</button>
-      <button class="quiet" data-size="80">8 cm</button>
-      <button class="quiet" data-size="100">10 cm</button>
-      <button class="quiet" data-size="120">12 cm</button>
-    </div>
-    <p><small>Guests see only the ticked pictures</small></p>
-    <div class="two" style="margin-bottom:10px"><button class="quiet" id="btnAll">Tick all</button><button class="quiet" id="btnNone">Untick all</button></div>
-    <div id="eventGrid"></div>
-    <p id="eventNote" style="text-align:center"></p>
-    <p><small>On the iPad, open:</small><br><b id="guestAddress"></b></p>
-    <p><a href="/guest" style="color:var(--accent)">Open the guest screen →</a></p>
-  </details>
-
-  <details class="card" id="wifi">
-    <summary>📶 Put a printer on this Wi-Fi</summary>
-    <p><small>Do this at each new place, one printer at a time. Turn the printer on and keep it near this computer. Use the same Wi-Fi as this computer.</small></p>
-    <p id="wifiCannot" hidden>This only works on the computer itself, in Chrome: <a href="http://127.0.0.1:8765/admin" style="color:var(--accent)">http://127.0.0.1:8765/admin</a></p>
-    <div id="wifiSteps">
-      <button id="btnFind">1. Find the printer</button>
-      <div id="wifiForm" hidden>
-        <p><small>2. The Wi-Fi name, exactly as written</small></p>
-        <input id="ssid" list="networks" autocapitalize="none" autocomplete="off" placeholder="Wi-Fi name"><datalist id="networks"></datalist>
-        <p><small>Its password</small></p>
-        <input id="wifiPass" type="password" autocomplete="off" placeholder="Wi-Fi password">
-        <p><label><input type="checkbox" id="showPass" style="width:auto"> Show password</label></p>
-        <button id="btnSendWifi">3. Connect the printer</button>
-      </div>
-    </div>
-    <p id="wifiNote" style="text-align:center"></p>
-  </details>
 
   <details class="card">
     <summary>⚙️ Setup: heat, sugar, moving</summary>
@@ -142,6 +86,100 @@
       <span></span><button class="act quiet" data-a="down">▼</button><span></span>
     </div>
   </details>
+
+  <details class="card" id="links">
+    <summary>🔗 Links for tablets and phones</summary>
+    <p><small>Same Wi-Fi as this computer, and keep this app open.</small></p>
+    <p><b>Guest screen</b><br><span id="linkGuest" style="user-select:all;word-break:break-all">…</span></p>
+    <button class="quiet" data-copy="linkGuest">Copy guest link</button>
+    <p><b>Admin screen</b><br><span id="linkAdmin" style="user-select:all;word-break:break-all">…</span></p>
+    <button class="quiet" data-copy="linkAdmin">Copy admin link</button>
+    <p><small>PIN: <b id="linkPin"></b></small></p>
+    <p id="linkOtherRow"><small>iPad or iPhone, if the number changes:<br><span id="linkOther" style="user-select:all;word-break:break-all"></span></small></p>
+  </details>
+
+  <details class="card" id="event">
+    <summary>🎉 Guest screen: pick designs and size</summary>
+    <p><small>Candy size for guests</small></p>
+    <div class="row" id="eventSizes">
+      <button class="quiet" data-size="60">6 cm</button>
+      <button class="quiet" data-size="80">8 cm</button>
+      <button class="quiet" data-size="100">10 cm</button>
+      <button class="quiet" data-size="120">12 cm</button>
+    </div>
+    <p><small>Guests see only the ticked pictures</small></p>
+    <div class="two" style="margin-bottom:10px"><button class="quiet" id="btnAll">Tick all</button><button class="quiet" id="btnNone">Untick all</button></div>
+    <p style="margin:8px 0 4px"><small>✏️ Guests can draw their own on:</small></p>
+    <div class="row" id="drawOn"><button data-machine="1">Machine 1</button><button data-machine="2">Machine 2</button></div>
+    <div id="eventGrid"></div>
+    <p id="eventNote" style="text-align:center"></p>
+    <p><small>On the iPad, open:</small><br><b id="guestAddress"></b></p>
+    <p><a href="/guest" style="color:var(--accent)">Open the guest screen →</a></p>
+  </details>
+
+  <details class="card" id="wifiHelp">
+    <summary>❓ Wi-Fi at events</summary>
+    <p><b>Portable Wi-Fi (best)</b></p>
+    <ol><li>Turn it on, then the printers.</li><li>Join it with this computer and the tablets.</li></ol>
+    <p><b>Event Wi-Fi</b></p>
+    <ol><li>Join it with this computer and the tablets.</li><li>Use "Put a printer on this Wi-Fi" below, one printer at a time.</li></ol>
+  </details>
+
+  <details class="card" id="wifi">
+    <summary>📶 Put a printer on this Wi-Fi</summary>
+    <p><small>Do this at each new place, one printer at a time. Turn the printer on and keep it near this computer. Use the same Wi-Fi as this computer.</small></p>
+    <p id="wifiCannot" hidden>This step needs Chrome on the computer. <a href="http://127.0.0.1:8765/admin" style="color:var(--accent)">Open it in Chrome</a></p>
+    <div id="wifiSteps">
+      <button id="btnFind">1. Find the printer</button>
+      <div id="wifiForm" hidden>
+        <div id="savedWifi"></div>
+        <p><small>2. The Wi-Fi name, exactly as written</small></p>
+        <input id="ssid" list="networks" autocapitalize="none" autocomplete="off" placeholder="Wi-Fi name"><datalist id="networks"></datalist>
+        <p><small>Its password</small></p>
+        <input id="wifiPass" type="password" autocomplete="off" placeholder="Wi-Fi password">
+        <p><label><input type="checkbox" id="showPass" style="width:auto"> Show password</label></p>
+        <button id="btnSendWifi">3. Connect the printer</button>
+      </div>
+    </div>
+    <p id="wifiNote" style="text-align:center"></p>
+  </details>
+
+  <div class="row" id="tabs">
+    <button class="quiet on" data-kind="design">Pictures</button>
+    <button class="quiet" data-kind="text">A name</button>
+    <button class="quiet" data-kind="draw">Draw</button>
+  </div>
+
+  <details class="card" id="pictures">
+    <summary>🖼️ Picture: <span id="picked">Heart</span> <small id="pickedStyle"></small></summary>
+    <p style="margin:8px 0 0"><small>Tap a picture to print it. <b>Sweet</b>: one thick line, extra start layer. <b>Panda</b>: two thin lines, faster.</small></p>
+    <div id="gallery" style="margin:10px 0 0"></div>
+  </details>
+
+  <div class="card" id="custom" hidden>
+    <input id="words" maxlength="8" placeholder="Name, up to 8 letters" autocapitalize="characters">
+    <canvas id="preview" width="500" height="650"></canvas>
+    <small id="hint">The dashed line is the stick. Your lines must cross it.</small>
+    <div class="two" id="drawTools"><button id="btnUndo" class="quiet">Undo line</button><button id="btnErase" class="quiet">Erase all</button></div>
+  </div>
+
+  <div id="otherStyle" hidden>
+  <p style="margin:0 0 6px"><small>How <b id="styleFor">a name</b> prints</small></p>
+  <div class="row" id="styles" style="margin-bottom:4px">
+    <button class="quiet" data-style="sweet">Sweet Start</button>
+    <button class="quiet" data-style="panda">Panda Original</button>
+  </div>
+  <p style="margin:0 0 12px"><small id="styleNote"></small></p>
+  </div>
+
+  <div class="row" id="sizes">
+    <button class="quiet" data-size="60">6 cm</button>
+    <button class="quiet" data-size="80">8 cm</button>
+    <button class="quiet" data-size="100">10 cm</button>
+    <button class="quiet on" data-size="120">12 cm</button>
+  </div>
+
+  <div id="msg"></div>
 
   <div id="bar"><div>
     <button class="act" id="btnDraw">Print</button>
@@ -174,20 +212,23 @@ async function refresh() {
   if (!pin) return;
   try {
     const status = await api('/status');
-    printers = status.printers; $('guestAddress').textContent = status.guest ? `${status.guest}  ·  PIN ${pin}` : '';
+    printers = status.printers; styles = status.styles || {}; showStyle(); $('guestAddress').textContent = status.guest ? `${status.guest}  ·  PIN ${pin}` : '';
     $('login').hidden = true; $('app').hidden = false;
+    showLinks(status);
     const chosen = $('printer').value;
     printers.sort((a, b) => a.number - b.number);
     // with two printers, the list shows what each one is doing; every button works the chosen one
     const label = p => `Printer ${p.number} · ` + (!p.online ? 'not answering' : p.printMode === '1' ? 'printing' : `${Math.round(p.curTemp)}°`);
     if (document.activeElement !== $('printer')) $('printer').replaceChildren(...printers.map(p => new Option(label(p), p.sn)));
     if (printers.some(p => p.sn === chosen)) $('printer').value = chosen;
-    $('machines').hidden = printers.length < 2;
-    $('tiles').replaceChildren(...printers.map(p => {
-      const b = document.createElement('button');
-      b.className = p.sn === $('printer').value ? 'on' : 'quiet';
-      b.textContent = label(p).replace('Printer', 'Machine');
-      b.onclick = () => { $('printer').value = p.sn; for (const o of $('tiles').children) o.className = o === b ? 'on' : 'quiet'; show(); };
+    // both machines always have a box, so it is clear which one is connected
+    const numbers = [...new Set([1, 2, ...printers.map(q => q.number)])];
+    $('tiles').replaceChildren(...numbers.map(n => {
+      const b = document.createElement('button'), m = printers.find(q => q.number === n);
+      b.className = m && m.sn === $('printer').value ? 'on' : 'quiet';
+      b.textContent = `Machine ${n} · ` + (!m || !m.online ? 'not connected' : '✓ connected · ' + label(m).split(' · ')[1]);
+      b.disabled = !m;
+      b.onclick = () => { $('printer').value = m.sn; for (const o of $('tiles').children) o.className = o === b ? 'on' : 'quiet'; show(); };
       return b;
     }));
     show();
@@ -196,6 +237,41 @@ async function refresh() {
     else { state('#999', 'Cannot reach the Mac. Is the program running?'); document.querySelectorAll('.act').forEach(b => b.disabled = true); }
   }
 }
+
+// The addresses other devices type to open these screens.
+function showLinks(status) {
+  const base = status.number_address || '';
+  $('linkGuest').textContent = `${base}/guest`; $('linkAdmin').textContent = `${base}/admin`; $('linkPin').textContent = pin;
+  const other = status.guest || '';
+  $('linkOtherRow').hidden = !other.includes('.local'); $('linkOther').textContent = other;
+}
+$('links').onclick = async e => {
+  const b = e.target.closest('[data-copy]'); if (!b) return;
+  const label = b.textContent;
+  try { await navigator.clipboard.writeText($(b.dataset.copy).textContent); b.textContent = 'Copied ✓'; }
+  catch (err) { b.textContent = 'Press and hold the link to copy'; }
+  setTimeout(() => b.textContent = label, 2000);
+};
+
+// How it prints: chosen for each picture, and guests get the same. Sweet Start unless changed.
+const STYLE_NOTES = { sweet: 'One thick line, slower, extra layer on the first inch', panda: 'Like the Panda app: two thin lines, faster' };
+let styles = {};
+const styleKey = () => kind === 'design' ? design : kind;
+function showStyle() {
+  $('otherStyle').hidden = kind === 'design';
+  const chosen = styles[styleKey()] || 'sweet';
+  $('styleFor').textContent = kind === 'text' ? 'a name' : 'your drawing';
+  for (const b of $('styles').children) b.className = b.dataset.style === chosen ? 'on' : 'quiet';
+  $('styleNote').textContent = STYLE_NOTES[chosen];
+  $('pickedStyle').textContent = '· ' + ((styles[design] || 'sweet') === 'sweet' ? 'Sweet Start' : 'Panda Original');
+  for (const card of $('gallery').children)
+    for (const b of card.querySelectorAll('[data-style]')) b.className = b.dataset.style === (styles[card.dataset.name] || 'sweet') ? 'on' : 'quiet';
+}
+async function setStyle(style, key) {
+  try { styles = (await api('/event', { method: 'POST', body: JSON.stringify({ style, style_for: key }) })).styles; showStyle(); }
+  catch (err) { $('msg').textContent = err.message; }
+}
+$('styles').onclick = e => { const style = e.target.dataset.style; if (style) setStyle(style, styleKey()); };
 
 function state(colour, text, warm) {
   $('dot').style.background = colour; $('stateText').textContent = text; $('btnWarm').hidden = !warm;
@@ -215,7 +291,7 @@ function show() {
   }
   const ready = !printing && tar >= 60 && Math.abs(cur - tar) <= 10;
   $('btnDraw').disabled = $('btnGo').disabled = !ready;
-  const wait = Math.ceil(60 - (Date.now() - (doneAt[p.sn] || 0)) / 1000);
+  const wait = Math.ceil(10 - (Date.now() - (doneAt[p.sn] || 0)) / 1000);
   if (printing) state('#2f6fed', 'Printing… keep hands clear');
   else if (wait > 0) state('#e8a100', `Done! Let it harden ${wait}s, then lift slowly`);
   else if (tar < 60) state('#999', 'Heater is off', true);
@@ -267,6 +343,8 @@ let strokes = [], rings = [];
 const px = () => kind === 'draw' ? 5 : 4;  // finger drawing is true to a 100 x 130 mm piece of plate
 const toPx = ([x, y]) => [250 + x * px(), 325 - y * px()];
 
+const crossesStick = () => strokes.some(s => s.some((p, i) => i && p[0] * s[i - 1][0] <= 0));
+
 function paint() {
   const c = $('preview').getContext('2d'); c.clearRect(0, 0, 500, 650);
   c.strokeStyle = '#999'; c.lineWidth = 2; c.setLineDash([10, 10]);
@@ -301,10 +379,10 @@ function pick(buttons, chosen) { for (const b of buttons) b.classList.toggle('on
 $('tabs').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   kind = b.dataset.kind; pick($('tabs').children, b);
-  $('gallery').hidden = kind !== 'design'; $('custom').hidden = kind === 'design';
+  $('pictures').hidden = kind !== 'design'; $('custom').hidden = kind === 'design';
   $('words').hidden = kind !== 'text'; $('drawTools').hidden = $('hint').hidden = kind !== 'draw';
   $('sizes').hidden = kind === 'draw'; $('preview').style.touchAction = kind === 'draw' ? 'none' : 'auto';
-  preview();
+  preview(); showStyle();
 };
 $('sizes').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -343,18 +421,27 @@ async function loadDesigns() {
     const first = ['Heart', 'Face', 'Star of David'];
     names.sort((a, b) => (first.indexOf(a) + 1 || 9) - (first.indexOf(b) + 1 || 9));
     const cards = names.map(name => {
-      const b = document.createElement('button'), canvas = document.createElement('canvas');
+      const card = document.createElement('div'), choose = document.createElement('button'), canvas = document.createElement('canvas');
+      card.className = 'pic'; card.dataset.name = name;
+      card.classList.toggle('on', name === design);
       canvas.width = canvas.height = 200;
-      b.append(canvas, name);
-      b.classList.toggle('on', name === design);
-      b.onclick = () => { design = name; pick($('gallery').children, b); };
-      return b;
+      choose.className = 'choose'; choose.append(canvas, name);
+      choose.onclick = () => { design = name; pick($('gallery').children, card); $('picked').textContent = name; $('pictures').open = false; showStyle(); };
+      const speeds = document.createElement('div'); speeds.className = 'speeds';
+      speeds.append(...[['sweet', 'Sweet'], ['panda', 'Panda']].map(([style, label]) => {
+        const b = document.createElement('button');
+        b.dataset.style = style; b.textContent = label; b.onclick = () => setStyle(style, name);
+        return b;
+      }));
+      card.append(choose, speeds);
+      return card;
     });
     $('gallery').replaceChildren(...cards);
+    showStyle();
     loaded = true;
     for (let i = 0; i < names.length; i++) {
       const d = await api('/preview', { method: 'POST', body: JSON.stringify({ kind: 'design', name: names[i], size: 80 }) });
-      thumbnail(cards[i].firstChild, d.rings);
+      thumbnail(cards[i].querySelector('canvas'), d.rings);
     }
   } finally { loading = false; }
 }
@@ -365,7 +452,7 @@ const wifiNote = t => $('wifiNote').textContent = t;
 // Chrome on the computer talks Bluetooth itself; inside the Android app, the app does it
 const app = window.AndroidBle;
 $('wifiCannot').hidden = !!(navigator.bluetooth || app); $('wifiSteps').hidden = !(navigator.bluetooth || app);
-window.bleFound = name => { $('wifiForm').hidden = false; $('btnSendWifi').disabled = false; bleText = ''; wifiNote(`Found ${name}`); };
+window.bleFound = name => { showSaved(); $('wifiForm').hidden = false; $('btnSendWifi').disabled = false; bleText = ''; wifiNote(`Found ${name}`); };
 const decoder = new TextDecoder();
 window.bleData = base64 => heard(Uint8Array.from(atob(base64), c => c.charCodeAt(0)));
 window.bleFail = why => { $('btnSendWifi').disabled = false; wifiNote(why); };
@@ -393,12 +480,26 @@ $('btnFind').onclick = async () => {
     bleText = '';
     ble.addEventListener('characteristicvaluechanged', e => heard(e.target.value));
     await ble.startNotifications();
-    $('wifiForm').hidden = false; $('btnSendWifi').disabled = false;
+    showSaved(); $('wifiForm').hidden = false; $('btnSendWifi').disabled = false;
     wifiNote(`Found ${device.name}`);
     const first = new TextDecoder().decode(await ble.readValue());
     try { fromPrinter(JSON.parse(first)); } catch (e) { }
   } catch (e) { wifiNote(e.name === 'NotFoundError' ? 'No printer chosen. Is it on and close by?' : 'Bluetooth: ' + e.message); }
 };
+// Wi-Fi names used before, so a place can be picked instead of typed.
+function listSaved(saved) {
+  $('savedWifi').replaceChildren(...Object.entries(saved).map(([name, passwd]) => {
+    const row = document.createElement('div'); row.className = 'row';
+    const use = document.createElement('button'), forget = document.createElement('button');
+    use.className = 'quiet'; use.textContent = `Use ${name}`;
+    use.onclick = () => { $('ssid').value = name; $('wifiPass').value = passwd; wifiNote(`Now tap “3. Connect the printer”`); };
+    forget.className = 'quiet'; forget.textContent = 'Forget'; forget.style.flex = '0 0 90px';
+    forget.onclick = () => { if (confirm(`Forget ${name}?`)) remember({ ssid: name, forget: true }); };
+    row.append(use, forget); return row;
+  }));
+}
+const showSaved = () => api('/wifi').then(listSaved).catch(() => {});
+const remember = body => api('/wifi', { method: 'POST', body: JSON.stringify(body) }).then(listSaved).catch(() => {});
 $('showPass').onchange = () => $('wifiPass').type = $('showPass').checked ? 'text' : 'password';
 $('btnSendWifi').onclick = async () => {
   const ssid = $('ssid').value.trim(), passwd = $('wifiPass').value;
@@ -406,6 +507,7 @@ $('btnSendWifi').onclick = async () => {
   try {
     $('btnSendWifi').disabled = true; bleText = '';
     wifiNote('Sending… this can take half a minute.');
+    remember({ ssid, passwd });
     const message = JSON.stringify({ cmd: 'wifi', ssid, passwd });
     if (app) app.send(message); else await ble.writeValueWithResponse(new TextEncoder().encode(message));
     setTimeout(() => { if ($('btnSendWifi').disabled) { $('btnSendWifi').disabled = false; wifiNote('No answer yet. If the printer does not show at the top in a minute, try again.'); } }, 30000);
@@ -431,10 +533,10 @@ async function buildEvent() {
   if (!$('event').open || eventBuilt) return;
   if (!loaded || loading) return setTimeout(buildEvent, 500);  // waits for the small pictures
   const saved = await api('/event');
-  eventBuilt = true; eventSize = saved.size;
+  eventBuilt = true; eventSize = saved.size; showDrawOn(saved.draw);
   $('eventGrid').replaceChildren(...[...$('gallery').children].map(card => {
-    const b = document.createElement('button'), canvas = document.createElement('canvas'), name = card.textContent;
-    canvas.width = canvas.height = 200; canvas.getContext('2d').drawImage(card.firstChild, 0, 0);
+    const b = document.createElement('button'), canvas = document.createElement('canvas'), name = card.dataset.name;
+    canvas.width = canvas.height = 200; canvas.getContext('2d').drawImage(card.querySelector('canvas'), 0, 0);
     b.dataset.name = name; b.append(canvas, name);
     b.onclick = () => { ticked.has(name) ? ticked.delete(name) : ticked.add(name); saveEvent(); };
     return b;
@@ -442,6 +544,21 @@ async function buildEvent() {
   ticked = new Set(saved.designs || eventCards().map(b => b.dataset.name));
   showTicks();
 }
+// which machines offer "Draw your own" to guests
+let drawOn = [1, 2];
+function showDrawOn(list) {
+  drawOn = list;
+  for (const b of $('drawOn').children) {
+    const on = drawOn.includes(Number(b.dataset.machine));
+    b.className = on ? 'on' : 'quiet'; b.textContent = `Machine ${b.dataset.machine}: ${on ? 'allowed' : 'not allowed'}`;
+  }
+}
+$('drawOn').onclick = async e => {
+  const n = Number(e.target.dataset.machine); if (!n) return;
+  const draw = drawOn.includes(n) ? drawOn.filter(m => m !== n) : [...drawOn, n];
+  try { showDrawOn((await api('/event', { method: 'POST', body: JSON.stringify({ draw }) })).draw); }
+  catch (err) { $('eventNote').textContent = err.message; }
+};
 $('event').addEventListener('toggle', () => buildEvent().catch(e => $('eventNote').textContent = e.message));
 $('eventSizes').onclick = e => { const s = Number(e.target.dataset.size); if (s) { eventSize = s; saveEvent(); } };
 $('btnAll').onclick = () => { ticked = new Set(eventCards().map(b => b.dataset.name)); saveEvent(); };
@@ -451,8 +568,9 @@ $('btnNone').onclick = () => { ticked.clear(); saveEvent(); };
 $('btnDraw').onclick = () => {
   if (kind === 'text' && !$('words').value.trim()) return alert('Type a name first');
   if (kind === 'draw' && !strokes.length) return alert('Draw something first');
+  if (kind === 'draw' && !crossesStick()) return alert('Your drawing must cross the stick (the dashed line)');
   $('sheet').hidden = false;
-  act('load');
+  act('ready');
 };
 $('btnCancel').onclick = () => $('sheet').hidden = true;
 $('btnGo').onclick = async () => {

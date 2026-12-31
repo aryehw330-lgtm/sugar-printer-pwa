@@ -307,7 +307,28 @@ def _candle():
     return [body + stripes[1:] + [(0, 15)] + flame[1:]]
 
 
-BUILT_IN = {"Clover": _clover, "Cherries": _cherries, "Mushroom": _mushroom, "Cupcake": _cupcake,
+def _gem():
+    outline = [(-20, 26), (20, 26), (36, 8), (0, -36), (-36, 8), (-20, 26)]
+    return [outline, [(-36, 8), (36, 8)],
+            [(-20, 26), (-12, 8), (0, 26), (12, 8), (20, 26)], [(-12, 8), (0, -36), (12, 8)]]
+
+
+def _emerald():
+    def octagon(w, h, cut):
+        return [(-w + cut, h), (w - cut, h), (w, h - cut), (w, -h + cut), (w - cut, -h), (-w + cut, -h),
+                (-w, -h + cut), (-w, h - cut), (-w + cut, h)]
+    outer, inner = octagon(28, 36, 14), octagon(15, 22, 8)
+    return [outer, inner] + [[outer[i], inner[i]] for i in range(8)]
+
+
+def _ruby():
+    def hexagon(r):
+        return [(r * math.cos(math.radians(a)), r * math.sin(math.radians(a))) for a in range(90, 451, 60)]
+    outer, inner = hexagon(36), hexagon(18)
+    return [outer, inner] + [[outer[i], inner[i]] for i in range(6)]
+
+
+BUILT_IN = {"Gem": _gem, "Emerald": _emerald, "Ruby": _ruby, "Clover": _clover, "Cherries": _cherries, "Mushroom": _mushroom, "Cupcake": _cupcake,
             "Umbrella": _umbrella, "Tulip": _tulip, "Strawberry": _strawberry, "Ghost": _ghost, "Ice pop": _ice_pop,
             "Candle": _candle,
             "Star of David": _star_of_david, "Menorah": _menorah, "Dreidel": _dreidel, "Star": _star,
@@ -368,6 +389,8 @@ def placed(spec, size):
         strokes = [[(min(max(float(x), -50), 50), min(max(float(y), -65), 65)) for x, y in s[:600]]
                    for s in spec.get("strokes", [])[:100]]
         strokes = [s for s in strokes if len(s) > 1]
+        if strokes and not any(a[0] * b[0] <= 0 for s in strokes for a, b in zip(s, s[1:])):
+            raise ValueError("Your drawing must cross the stick (the middle line)")
     else:
         raise ValueError("Unknown kind")
     points = [p for s in strokes for p in s]

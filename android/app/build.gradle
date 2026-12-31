@@ -28,7 +28,7 @@ chaquopy {
     sourceSets {
         main {
             srcDir '../../helper'
-            exclude 'venv/**', '**/__pycache__/**', 'pin.txt', 'event.json', 'machines.json', 'panda-test.stl', '*.command'
+            exclude 'venv/**', '**/__pycache__/**', 'pin.txt', 'event.json', 'machines.json', 'wifi.json', 'panda-test.stl', '*.command'
         }
     }
 }

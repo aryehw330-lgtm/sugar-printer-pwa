@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Sugar Printer</string>
+<key>CFBundleIdentifier</key><string>com.sugarprinter.mac</string>
+<key>CFBundleExecutable</key><string>SugarPrinter</string>
+<key>CFBundleIconFile</key><string>icon</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.1</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSLocalNetworkUsageDescription</key><string>Sugar Printer talks to your candy printers and guest tablet over Wi-Fi.</string>
+<key>NSDesktopFolderUsageDescription</key><string>The printer program is kept in a folder on your Desktop.</string>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict></plist>

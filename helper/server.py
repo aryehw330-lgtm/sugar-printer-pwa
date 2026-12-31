@@ -80,6 +80,65 @@ def search():
         time.sleep(5)
 
 
+# Printers whose plate is already out, so it is not sent in and out again between candies.
+plate_out = set()
+our_print = set()  # printing a file from us, which ends with the plate out
+
+
+# Where the plate is, [x, y] in mm from home, None when not known. The printer does not report it, and
+# moving past an end only grinds the motor, so the arrows are stopped here.
+where = {}
+ENDS = (170, 245)
+ARROWS = {"left": (0, -1), "right": (0, 1), "up": (1, -1), "down": (1, 1)}
+
+
+def arrow_target(sn, action, value):
+    """The new position on the arrow's axis (None if not known). Refuses a move past an end."""
+    axis, way = ARROWS[action]
+    at = where.get(sn, [None, None])[axis]
+    if at is None:
+        if way < 0:
+            raise ValueError("Press Home first, so the arrows know where the end is")
+        return None
+    to = at + way * (5 if value == 5 else 1)
+    if not 0 <= to <= ENDS[axis]:
+        raise ValueError("That is the end. It cannot go further.")
+    return to
+
+
+def note_position(sn, action, to=None):
+    at = where.setdefault(sn, [None, None])
+    if action in ARROWS:
+        at[ARROWS[action][0]] = to
+    elif action in ("home", "stop"):
+        where[sn] = [0, 0]
+    elif action == "load":
+        at[1] = 95
+    elif action in ("print", "draw"):
+        where[sn] = [None, None]
+
+
+def note_action(sn, action):
+    if action in ("load", "ready"):
+        plate_out.add(sn)
+    elif action in ("print", "draw", "stop", "home", "up", "down"):  # these move the plate
+        plate_out.discard(sn)
+        our_print.discard(sn)
+        if action == "print":
+            our_print.add(sn)
+
+
+def note_status(sn, before, after, silent_for):
+    if silent_for > 10:  # it was off or away: the plate could be anywhere
+        plate_out.discard(sn)
+        our_print.discard(sn)
+        where.pop(sn, None)
+    elif sn in our_print and before == "1" and after == "0":
+        our_print.discard(sn)
+        plate_out.add(sn)
+        where[sn] = [0, 95]  # where our print file leaves it
+
+
 def listen():
     while True:
         try:
@@ -93,8 +152,10 @@ def listen():
             if msg.get("cmd") in ("SN", "Beat") and sn:
                 with lock:
                     p = printers.setdefault(sn, {"ip": ip, "seen": 0, "status": {}})
+                    before, silent_for = p["status"].get("printMode"), time.time() - p["seen"]
                     p["ip"], p["seen"] = ip, time.time()
                     p["status"].update({k: msg[k] for k in STATUS_FIELDS if k in msg})
+                    note_status(sn, before, p["status"].get("printMode"), silent_for)
         except (OSError, ValueError, AttributeError):
             time.sleep(0.2)
 
@@ -163,7 +224,7 @@ def print_messages(body, status):
         design = body.get("design") or {}
         if len(designs.shape(design, body.get("size"))) != 1:
             raise ValueError("Some lines don't touch: the sugar would fall apart")
-        data = gcodefile.build(designs.placed(design, body.get("size")))
+        data = gcodefile.build(designs.placed(design, body.get("size")), load_event()["styles"].get(design.get("name") if design.get("kind") == "design" else design.get("kind"), "sweet"))
     name = secrets.token_hex(8) + ".gcode"  # Panda's name for it
     files[name] = data
     url = f"http://{my_address()}:{WEB_PORT}/static/{name}"
@@ -251,19 +312,30 @@ def load_event():
             saved = json.load(f)
     except (OSError, ValueError):
         saved = {}
-    return {"designs": saved.get("designs"), "size": saved.get("size", 100)}  # designs None = all of them
+    styles = {k: v for k, v in saved.get("styles", {}).items() if v in gcodefile.STYLES and v != "sweet"}
+    return {"designs": saved.get("designs"), "size": saved.get("size", 100),  # designs None = all of them
+            "styles": styles,  # pictures not listed print as "sweet"
+            "draw": saved.get("draw", [1, 2])}  # machines on which guests may draw their own
 
 
 def save_event(body):
-    chosen, size = body.get("designs"), body.get("size")
-    if chosen is not None:
-        chosen = [n for n in chosen if n in designs.BUILT_IN]
-        if not chosen:
+    saved = {**load_event(), **{k: body[k] for k in ("designs", "size", "draw") if k in body}}
+    saved["draw"] = [n for n in (1, 2) if n in saved["draw"]]
+    if "style" in body:  # one picture's style; "text" and "draw" stand for names and finger drawings
+        key = body.get("style_for")
+        if body["style"] not in gcodefile.STYLES or key not in (*designs.BUILT_IN, "text", "draw"):
+            raise ValueError("Pick a print style")
+        saved["styles"].pop(key, None)
+        if body["style"] != "sweet":
+            saved["styles"][key] = body["style"]
+    if saved["designs"] is not None:
+        saved["designs"] = [n for n in saved["designs"] if n in designs.BUILT_IN]
+        if not saved["designs"]:
             raise ValueError("Tick at least one design")
-    if size not in SIZES:
+    if saved["size"] not in SIZES:
         raise ValueError("Pick a size")
     with open(EVENT, "w") as f:
-        json.dump({"designs": chosen, "size": size}, f)
+        json.dump(saved, f)
 
 
 def guest_address():
@@ -275,6 +347,32 @@ def guest_address():
     except OSError:
         name = ""
     return f"http://{name + '.local' if name else my_address()}:{WEB_PORT}/guest"
+
+
+WIFI = os.path.join(DATA, "wifi.json")  # saved Wi-Fi names and passwords: never put in git or the app file
+
+
+def load_wifi():
+    try:
+        with open(WIFI) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_wifi(body):
+    saved = load_wifi()
+    ssid, password = body.get("ssid"), body.get("passwd")
+    if not isinstance(ssid, str) or not 0 < len(ssid) <= 64:
+        raise ValueError("Fill in the Wi-Fi name")
+    if body.get("forget"):
+        saved.pop(ssid, None)
+    elif isinstance(password, str) and 0 < len(password) <= 64:
+        saved[ssid] = password
+    else:
+        raise ValueError("Fill in the password")
+    with open(os.open(WIFI, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        json.dump(saved, f)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -297,7 +395,14 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(403, {"error": "Wrong PIN"})
         return False
 
+    def on_this_computer(self):  # passwords are only given to the computer (or tablet) itself
+        return self.client_address[0] == "127.0.0.1"
+
     def do_GET(self):
+        if self.path == "/wifi":
+            if not self.on_this_computer():
+                return self.reply(403, {"error": "Only on the computer itself"})
+            return self.reply(200, load_wifi()) if self.allowed() else None
         if self.path == "/guest":  # the screen guests use: pictures only, no controls
                 with open(os.path.join(HERE, "guest.html"), "rb") as f:
                     return self.reply(200, f.read(), "text/html; charset=utf-8")
@@ -318,14 +423,19 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 found = [{"sn": sn, "number": machine_number(sn), "online": time.time() - p["seen"] < 10, **p["status"]}
                          for sn, p in sorted(printers.items())]
-            return self.reply(200, {"printers": found, "guest": guest_address()})
+            return self.reply(200, {"printers": found, "guest": guest_address(), "number_address": f"http://{my_address()}:{WEB_PORT}", "styles": load_event()["styles"]})
         self.reply(404, {"error": "Not found"})
 
     def do_POST(self):
-        if self.path not in ("/command", "/preview", "/print", "/draw", "/event") or not self.allowed():
+        if self.path not in ("/command", "/preview", "/print", "/draw", "/event", "/wifi") or not self.allowed():
             return
         try:
             body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 500_000)))
+            if self.path == "/wifi":
+                if not self.on_this_computer():
+                    raise ValueError("Only on the computer itself")
+                save_wifi(body)
+                return self.reply(200, load_wifi())
             if self.path == "/event":
                 save_event(body)
                 return self.reply(200, load_event())
@@ -343,6 +453,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/draw":
                 chunks = plan_drawing(body, status)
                 start_drawing(chunks, ip)
+                note_action(body.get("sn"), "draw")
+                note_position(body.get("sn"), "draw")
                 print(time.strftime("%H:%M:%S"), "first moves", chunks[1][0][:2], flush=True)
                 print(time.strftime("%H:%M:%S"), "draw", "with sugar" if body.get("sugar") else "dry run", "->", ip, flush=True)
                 return self.reply(200, {"ok": True, "seconds": round(sum(s for _, s in chunks))})
@@ -355,6 +467,11 @@ class Handler(BaseHTTPRequestHandler):
             elif body.get("action") == "stop":  # the Panda app's own cancel steps
                 messages = [{"sn": "ALL", "cmd": "StopPrint"}, {"sn": "ALL", "cmd": "Gcode", "gcode": [
                     "G92 E0", "G1 F250 E-4", "G92 E0", "G91", "G0 F250 Z5", "G90", "G28 X0 Y0"]}]
+            elif body.get("action") in ARROWS:
+                to = arrow_target(body.get("sn"), body.get("action"), body.get("value"))
+                messages = [{"sn": "ALL", "cmd": "Gcode", "gcode": gcode_for(body.get("action"), body.get("value"))}]
+            elif body.get("action") == "ready":  # bring the plate out, unless it already is
+                messages = [] if body.get("sn") in plate_out else [{"sn": "ALL", "cmd": "Gcode", "gcode": gcode_for("load", None)}]
             else:
                 messages = [{"sn": "ALL", "cmd": "Gcode", "gcode": gcode_for(body.get("action"), body.get("value"))}]
             if body.get("action") == "heat":
@@ -370,6 +487,11 @@ class Handler(BaseHTTPRequestHandler):
                     print("WOULD SEND to", ip, message, flush=True)
                 else:
                     send(message, ip)
+            done = "print" if self.path == "/print" else body.get("action")
+            note_action(body.get("sn"), done)
+            if done == "ready":
+                done = "load" if messages else None
+            note_position(body.get("sn"), done, to if done in ARROWS else None)
             print(time.strftime("%H:%M:%S"), body.get("action", "print"), "->", ip, flush=True)
             self.reply(200, {"ok": True})
         except (ValueError, TypeError, AttributeError, OSError) as e:

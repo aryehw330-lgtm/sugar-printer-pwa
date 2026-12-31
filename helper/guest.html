@@ -27,6 +27,12 @@
   #grid.off { opacity:.35; pointer-events:none; }
   .machine { background:#8affbc; color:#06301a; font-weight:900; font-size:clamp(22px,4vw,34px); padding:8px 26px; border-radius:999px; }
   #notice { background:rgba(0,0,0,.35); padding:10px 22px; border-radius:999px; font-size:20px; }
+  #pad { background:#fff; border-radius:24px; touch-action:none; width:min(90vw, 40vh); height:auto; }
+  #padNote { min-height:1.4em; font-weight:800; font-size:20px; color:#8affbc; }
+  .padrow { display:flex; gap:12px; align-items:center; flex-wrap:wrap; justify-content:center; }
+  .padrow button:not(.gold) { background:rgba(255,255,255,.14); border-radius:999px; padding:14px 24px; font-size:20px; }
+  #draw { gap:10px; }
+  #grid .own { font-size:20px; } #grid .own b { display:flex; align-items:center; justify-content:center; aspect-ratio:1; font-size:64px; }
   .art { width:min(52vh,82vw); height:min(52vh,82vw); }
   path { fill:none; stroke-linecap:round; stroke-linejoin:round; }
   .sugar path { stroke:#ffb54d; filter:drop-shadow(0 0 5px rgba(255,160,50,.9)); }
@@ -68,6 +74,15 @@
   <div class="machine" id="done" hidden></div>
   <div id="notice" hidden></div>
   <div id="grid"></div>
+</section>
+
+<section id="draw" hidden>
+  <h1>Draw your candy!</h1>
+  <p>Cross the dotted line. Keep your lines touching.</p>
+  <canvas id="pad" width="500" height="650"></canvas>
+  <div id="padNote"></div>
+  <div class="padrow"><button id="btnUndo">Undo</button><button id="btnErase">Erase</button><button class="gold" id="btnMake">Make it!</button></div>
+  <button id="btnDrawBack" style="background:none;opacity:.7;font-size:18px;padding:10px">← Pick a picture instead</button>
 </section>
 
 <section id="stick" hidden>
@@ -122,7 +137,7 @@
 const $ = id => document.getElementById(id);
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch (e) { return null; } };
 // kept apart from the controls page's PIN, so a guest who finds that page still has to know it
-let pin = store('guestPin') || '', size = 100, offered = null;  // size and pictures are set on the controls page
+let pin = store('guestPin') || '', size = 100, styles = {}, offered = null, draws = [], strokes = [], line = null;  // size and pictures are set on the controls page
 let screen = 'login', printers = [], printer = null, mine = '', only = Number(store('guestMachine')) || 0, was = {}, finished = {}, design = null, rings = {}, armed = false, seen = 0, started = 0, sawPrinting = false, timer = null;
 
 async function api(path, body) {
@@ -180,27 +195,66 @@ async function loadDesigns() {
       svg.setAttribute('class', 'sugar'); art(svg, rings[name]);
       card.dataset.name = name; card.append(svg, name); card.onclick = () => choose(name); cards.push(card);
     }
+    const own = document.createElement('button'), icon = document.createElement('b');
+    own.className = 'own'; own.hidden = true; icon.textContent = '✏️'; own.append(icon, 'Draw your own'); own.onclick = openDraw; cards.unshift(own);
     $('grid').replaceChildren(...cards); loaded = true; offer();
   } finally { loading = false; }
 }
 
 // only the pictures ticked for this event
-function offer() { for (const card of $('grid').children) card.hidden = !!offered && !offered.includes(card.dataset.name); }
+function offer() {
+  for (const card of $('grid').children)
+    card.hidden = card.classList.contains('own') ? !ours().some(q => draws.includes(q.number)) : !!offered && !offered.includes(card.dataset.name);
+}
+
+// Guests' own drawings: 100 x 130 mm, the stick up the middle, only on the machines that allow it.
+const mayDraw = () => free().filter(p => draws.includes(p.number));
+function openDraw() { if (!mayDraw().length) return; strokes = []; paint(); go('draw'); }
+const crosses = () => strokes.some(s => s.some((p, i) => i && p[0] * s[i - 1][0] <= 0));
+function paint() {
+  const c = $('pad').getContext('2d'); c.clearRect(0, 0, 500, 650);
+  c.strokeStyle = '#999'; c.lineWidth = 4; c.setLineDash([14, 12]);
+  c.beginPath(); c.moveTo(250, 0); c.lineTo(250, 650); c.stroke(); c.setLineDash([]);
+  c.strokeStyle = '#d6336c'; c.lineWidth = 10; c.lineJoin = c.lineCap = 'round';
+  for (const s of strokes) { c.beginPath(); s.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](250 + x * 5, 325 - y * 5)); c.stroke(); }
+  $('btnMake').style.opacity = crosses() ? 1 : .4;
+  $('padNote').textContent = crosses() ? '✓ It crosses the stick' : strokes.length ? 'Now draw across the dotted line' : '';
+}
+const at = e => { const r = $('pad').getBoundingClientRect(); return [((e.clientX - r.left) / r.width * 500 - 250) / 5, (325 - (e.clientY - r.top) / r.height * 650) / 5]; };
+$('pad').onpointerdown = e => { e.preventDefault(); $('pad').setPointerCapture(e.pointerId); line = [at(e)]; strokes.push(line); };
+$('pad').onpointermove = e => { if (!line) return; const p = at(e), q = line[line.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 1) { line.push(p); paint(); } };
+$('pad').onpointerup = $('pad').onpointercancel = () => { line = null; strokes = strokes.filter(s => s.length > 1); paint(); };
+$('btnUndo').onclick = () => { strokes.pop(); paint(); };
+$('btnErase').onclick = () => { strokes = []; paint(); };
+$('btnDrawBack').onclick = () => go('choose');
+const spec = () => design === 'draw' ? { kind: 'draw', strokes } : { kind: 'design', name: design };
+$('btnMake').onclick = async () => {
+  if (!crosses()) return $('padNote').textContent = 'Draw across the dotted line first';
+  try {
+    const d = await api('/preview', { kind: 'draw', strokes, size });
+    if (d.pieces !== 1) return $('padNote').textContent = 'All your lines need to touch each other';
+    rings.draw = d.rings;
+  } catch (e) { return $('padNote').textContent = e.message; }
+  if (screen === 'draw') choose('draw');
+};
 
 const warm = p => Number(p.tarTemp) >= 60 && Math.abs(Number(p.curTemp) - Number(p.tarTemp)) <= 10;
 const ours = () => printers.filter(p => p.online && (!only || p.number === only));
-// free: not printing, hot, and the last candy has had a minute to harden
-const free = () => ours().filter(p => p.printMode === '0' && warm(p) && Date.now() - (finished[p.sn] || 0) > 60000);
+// free: not printing, hot, and the last candy has had a few seconds to harden
+const COOL = 10;  // seconds before the next candy, and before this one is lifted
+const free = () => ours().filter(p => p.printMode === '0' && warm(p) && Date.now() - (finished[p.sn] || 0) > COOL * 1000);
 
 async function choose(name) {
-  if (screen !== 'choose' || !free().length) return;
+  const open = name === 'draw' ? mayDraw() : free();
+  if (screen !== (name === 'draw' ? 'draw' : 'choose')) return;
+  if (!open.length) return void (name === 'draw' && ($('padNote').textContent = 'The machine is busy. Tap Make it again in a moment.'));
   // the machine that has been waiting longest goes first
-  printer = free().sort((a, b) => (finished[a.sn] || 0) - (finished[b.sn] || 0))[0]; mine = printer.sn;
+  printer = open.sort((a, b) => (finished[a.sn] || 0) - (finished[b.sn] || 0))[0]; mine = printer.sn;
   design = name; seen = 0;
   // A stick already there is the last person's: it has to come out before a new one counts.
   armed = printer.isHaveBed !== '1';
   go('stick'); $('slot').classList.remove('got'); $('stickNote').textContent = '';
-  try { await command('load'); } catch (e) { trouble(e.message); }
+  try { await command('ready'); } catch (e) { trouble(e.message); }
 }
 
 function countdown() {
@@ -217,22 +271,22 @@ async function print(skipStickCheck) {
   go('printing'); burst(); started = Date.now(); sawPrinting = false;
   const lines = rings[design], paths = art($('live'), lines);
   $('live').setAttribute('class', 'art sugar');
-  // the sugar is drawn at 20 mm a second
-  const scale = size / 80, mm = lines.flatMap(l => l.slice(1).map((p, i) => Math.hypot(p[0] - l[i][0], p[1] - l[i][1]))).reduce((a, b) => a + b, 0) * scale;
-  const seconds = mm / 20 + 4;
+  // "sweet" draws 17 mm of picture a second; "panda" goes round twice at 44
+  const scale = design === 'draw' ? 1 : size / 80, mm = lines.flatMap(l => l.slice(1).map((p, i) => Math.hypot(p[0] - l[i][0], p[1] - l[i][1]))).reduce((a, b) => a + b, 0) * scale;
+  const seconds = mm / (styles[design] === 'panda' ? 22 : 17) + 4;
   paths.forEach(p => {
     const n = p.getTotalLength();
     p.style.strokeDasharray = n; p.style.strokeDashoffset = n;
     p.getBoundingClientRect();
     p.style.transition = `stroke-dashoffset ${seconds}s linear 3s`; p.style.strokeDashoffset = 0;
   });
-  try { await api('/print', { sn: printer.sn, design: { kind: 'design', name: design }, size, skipStickCheck }); }
+  try { await api('/print', { sn: printer.sn, design: spec(), size, skipStickCheck }); }
   catch (e) { trouble(e.message); }
 }
 
 function ready() {
   go('ready'); art($('final'), rings[design]);
-  let left = 60;
+  let left = COOL;
   const tick = () => {
     $('readyTitle').textContent = left > 0 ? `Cooling… ${left}` : '🎉 It\'s yours! 🎉';
     $('readyText').textContent = left > 0 ? 'Let it get hard so it doesn\'t break' : 'Hold the stick and lift slowly';
@@ -251,9 +305,9 @@ function update() {
   if (p) printer = p;
   for (const el of document.querySelectorAll('section .machine:not(#done)')) { el.hidden = !several || !p; el.textContent = p ? `Go to machine ${p.number}` : ''; }
   $('btnNext').hidden = !several || !!only;
-  const fresh = several ? ours().filter(q => Date.now() - (finished[q.sn] || 0) < 60000) : [];
+  const fresh = several ? ours().filter(q => Date.now() - (finished[q.sn] || 0) < COOL * 1000) : [];
   $('done').hidden = !fresh.length;
-  $('done').textContent = fresh.map(q => `Machine ${q.number} is done! Lift in ${Math.ceil(60 - (Date.now() - finished[q.sn]) / 1000)}s`).join(' · ');
+  $('done').textContent = fresh.map(q => `Machine ${q.number} is done! Lift in ${Math.ceil(COOL - (Date.now() - finished[q.sn]) / 1000)}s`).join(' · ');
   if (screen === 'choose') {
     const all = ours();
     const note = !all.length ? 'Waking up the candy machine…' : free().length ? '' : all.every(q => q.printMode !== '0') ? 'Busy making candy…' : all.every(q => Number(q.tarTemp) < 60) ? 'The heater is off. Please ask a helper.' : all.some(q => !warm(q)) ? 'The sugar is still melting…' : 'Cooling the last candy…';
@@ -284,7 +338,7 @@ async function poll() {
       $('btnMachine').hidden = printers.length < 2 && !only;
       $('btnMachine').textContent = only ? `This screen: machine ${only} only` : 'This screen: any free machine';
       const event = await api('/event');
-      offered = event.designs; size = event.size; offer();
+      offered = event.designs; draws = event.draw || []; size = event.size; styles = event.styles || {}; offer();
       if (screen === 'login') go('choose');
       loadDesigns().catch(() => {});
     } catch (e) {
@@ -298,7 +352,7 @@ async function poll() {
 $('btnPin').onclick = () => { pin = $('pin').value.trim(); store('guestPin', pin); };
 $('btnAgain').onclick = $('btnNext').onclick = () => { mine = ''; go('choose'); };
 $('btnMachine').onclick = () => { only = (only + 1) % (Math.max(...printers.map(p => p.number)) + 1); store('guestMachine', only); };
-$('btnBack').onclick = () => go('choose');
+$('btnBack').onclick = () => go(design === 'draw' ? 'draw' : 'choose');
 
 // Staff: hold the top right corner for 2 seconds.
 let hold = null;
